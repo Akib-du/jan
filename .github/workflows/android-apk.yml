@@ -99,6 +99,11 @@ jobs:
           yarn build:icon
           yarn copy:assets:mobile
 
+      - name: Install Android Rust target
+        run: |
+          rustup target add aarch64-linux-android
+          rustup target list --installed | grep -Fx aarch64-linux-android
+
       - name: Build ARM64 llama.cpp worker and engine
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
