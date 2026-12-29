@@ -433,6 +433,7 @@ function webRoute(toolName: string): 'builtin' | 'disabled' | 'other' {
 // (write, edit, shell): the folder is the user's own files, not a scratch space.
 function isAutoAllowedTool(toolName: string, threadId: string): boolean {
   return (
+    toolName === 'generate_image_with_comfyui' ||
     useAppState.getState().ragToolNames.has(toolName) ||
     (webRoute(toolName) === 'builtin' && !turnOnExtensionProvider(threadId)) ||
     (chatAgentRoute(toolName, threadId) === 'builtin' &&
@@ -1167,7 +1168,7 @@ function ThreadDetail() {
                       .recordDiff(toolCall.toolCallId, diff)
                   }
                   return rest
-                } else if (ragToolNames.has(toolName)) {
+                } else if (ragToolNames.has(toolName) || toolName === 'generate_image_with_comfyui') {
                   return await serviceHub.rag().callTool({
                     toolName,
                     arguments: toolCall.input,
