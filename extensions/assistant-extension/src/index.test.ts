@@ -140,6 +140,22 @@ describe('activate', () => {
     expect(seeded.name).toBe('Jan')
     expect(seeded.avatar).toBe('\u{1F44B}')
     expect(seeded.parameters).toEqual(DEFAULT_PARAMETERS)
+    expect(seeded.instructions).toContain('generate_image_with_comfyui')
+  })
+
+  it('registers the ComfyUI image tool and connection-test command', async () => {
+    const { ctx } = await activated()
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'generate_image_with_comfyui',
+        definition: expect.any(Function),
+        call: expect.any(Function),
+      })
+    )
+    expect(ctx.commands.registerCommand).toHaveBeenCalledWith(
+      'comfyui.testConnection',
+      expect.any(Function)
+    )
   })
 
   it('does not overwrite an existing persisted assistant', async () => {
