@@ -762,13 +762,13 @@ pub fn close_hides_window(
 #[tauri::command]
 pub fn set_close_to_tray<R: Runtime>(app_handle: AppHandle<R>, enabled: bool) {
     CLOSE_TO_TRAY.store(enabled, std::sync::atomic::Ordering::SeqCst);
-    #[cfg(feature = "desktop")]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if enabled {
         crate::core::setup::show_tray(&app_handle);
     } else {
         crate::core::setup::remove_tray(&app_handle);
     }
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     let _ = app_handle;
 }
 
