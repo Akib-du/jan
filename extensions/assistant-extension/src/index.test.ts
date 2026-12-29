@@ -286,7 +286,7 @@ describe('migrations', () => {
     const oldInstructions = defaults.instructions
       .replace('call generate_image_with_jan.', 'call the generate_image_with_comfyui tool.')
       .replace(
-        "This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
+        "This uses Jan's bundled native image engine. Before the first generation, check installed models with list_jan_image_models. If none are installed, ask the user before downloading the recommended starter model with download_jan_image_model. Never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
         'Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.'
       )
     seedAssistant('legacy', { id: 'legacy', instructions: oldInstructions })
