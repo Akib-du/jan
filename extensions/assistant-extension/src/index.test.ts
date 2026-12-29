@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('7')
+    expect(files.get(VERSION_FILE)).toBe('8')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -314,7 +314,7 @@ describe('migrations', () => {
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '7')
+    files.set(VERSION_FILE, '8')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -329,6 +329,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('7')
+    expect(files.get(VERSION_FILE)).toBe('8')
   })
 })
