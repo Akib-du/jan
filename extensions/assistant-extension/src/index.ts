@@ -285,7 +285,7 @@ Current date: {{current_date}}`
   private async migrateComfyUIInstructions(): Promise<void> {
     const instruction = [
       'IMAGE GENERATION ROUTING:',
-      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model. Do not claim success unless the tool returns an image.',
+      "When the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. Before generating, check installed models with list_jan_image_models. If no model is installed, ask the user before downloading the recommended starter model with download_jan_image_model. Do not claim success unless the tool returns an image.",
     ].join('\n')
 
     const assistants = await this.readAssistantsFromDisk()
