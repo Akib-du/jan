@@ -1,4 +1,5 @@
 name: Android APK
+# ARM64 mobile build: desktop-only code is excluded at the Rust target cfg layer.
 
 on:
   workflow_dispatch:
