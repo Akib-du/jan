@@ -27,7 +27,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 7
+  private readonly CURRENT_MIGRATION_VERSION = 8
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -135,6 +135,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v7: Enforce local-only image generation tool routing')
       await this.migrateStrictImageRouting()
       await this.saveMigrationVersion(7)
+    }
+
+    if (currentVersion < 8) {
+      this.log.info('Running migration v8: Upgrade academic and Bengali document-generation instructions')
+      await this.migrateDocumentDesignInstructions()
+      await this.saveMigrationVersion(8)
     }
 
     this.log.info(
@@ -410,6 +416,23 @@ Current date: {{current_date}}`
       } catch (error) {
         this.log.error('Failed to migrate Jan document generation routing:', error)
       }
+    }
+  }
+
+  /** Upgrade the stock document workflow to create styled academic layouts and preserve Bengali. */
+  private async migrateDocumentDesignInstructions(): Promise<void> {
+    const oldRouting = 'When the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). Create highly polished, modern, stylish, academic and minimalist documents—not plain text exports. Use restrained professional colors, strong typographic hierarchy, generous but efficient whitespace, consistent margins, elegant title treatment, clear section headings, readable body typography, styled lists, meaningful tables/captions/references when appropriate. Keep layouts editorial and uncluttered; avoid repetitive square cards, heavy boxes, decorative borders, and excessive color blocks. Preserve Bengali Unicode text exactly. For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer. For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, structure the complete document with Markdown headings (#, ##, ###), bullet lines and numbered lists. Never invent citations, facts, or references. Never claim a file was created unless the tool returns a successful saved path.'
+    const newRouting = 'When the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). Create highly polished, modern, stylish, academic and minimalist documents—not plain text exports. Use a restrained professional palette, strong typographic hierarchy, generous but efficient whitespace, consistent margins, elegant title treatment, clear section headings, readable body typography, styled lists, and meaningful tables/captions/references when appropriate. Keep layouts editorial and uncluttered; avoid repetitive square cards, heavy boxes, decorative borders, and excessive color blocks. Preserve all Bengali Unicode text exactly. For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer. For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, structure the complete document with Markdown headings (#, ##, ###), bullet lines and numbered lists. Never invent citations, facts, or references. Never claim a file was created unless the tool returns a successful saved path.'
+    try {
+      const assistants = await this.readAssistantsFromDisk()
+      for (const assistant of assistants) {
+        if (!assistant.instructions.includes(oldRouting)) continue
+        assistant.instructions = assistant.instructions.replace(oldRouting, newRouting)
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      }
+    } catch (error) {
+      this.log.error('Failed to upgrade document-generation instructions:', error)
     }
   }
 
