@@ -7,7 +7,13 @@ set -euo pipefail
 # Positional first: cmd.exe has no `VAR=value command` prefix.
 PROFILE="${1:-${JAN_ENGINE_PROFILE:-release}}"
 PLUGIN_DIR="src-tauri/plugins/tauri-plugin-llamacpp"
-TARGET_DIR="${CARGO_TARGET_DIR:-$PLUGIN_DIR/target}/$PROFILE"
+CARGO_TARGET_ROOT="${CARGO_TARGET_DIR:-$PLUGIN_DIR/target}"
+BUILD_TARGET="${CARGO_BUILD_TARGET:-}"
+if [ -n "$BUILD_TARGET" ]; then
+  TARGET_DIR="$CARGO_TARGET_ROOT/$BUILD_TARGET/$PROFILE"
+else
+  TARGET_DIR="$CARGO_TARGET_ROOT/$PROFILE"
+fi
 DEST="src-tauri/resources/bin"
 
 # MODULE libraries are `.so` on macOS too, and that is the only extension
