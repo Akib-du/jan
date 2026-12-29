@@ -12,6 +12,9 @@ compile_error!(
 pub mod core;
 
 #[cfg(not(feature = "cli"))]
+mod image_generation;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -53,6 +56,11 @@ macro_rules! invoke_commands_with_extras {
         core::filesystem::commands::open_dialog,
         core::filesystem::commands::save_dialog,
         core::filesystem::asset_scope::asset_scope_allow_folder,
+        // Native, bundled image-generation engine and in-app model manager.
+        image_generation::image_engine_status,
+        image_generation::list_image_models,
+        image_generation::download_image_model,
+        image_generation::generate_image,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
