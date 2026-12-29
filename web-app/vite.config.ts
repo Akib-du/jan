@@ -46,6 +46,14 @@ function injectGoogleAnalytics(gaMeasurementId?: string): Plugin {
 export default defineConfig(({ mode }) => {
   // Load env file based on `mode` in the current working directory.
   const env = loadEnv(mode, process.cwd(), '')
+  // Tauri's Android build command may not provide TAURI_ENV_PLATFORM to Vite.
+  // Honor the explicit IS_ANDROID flag from tauri.android.conf.json as well.
+  const tauriPlatform = process.env.TAURI_ENV_PLATFORM ?? ''
+  const isAndroid =
+    process.env.IS_ANDROID === 'true' || tauriPlatform.includes('android')
+  const isIos = tauriPlatform.includes('ios')
+  const isTauri =
+    process.env.IS_TAURI === 'true' || isAndroid || isIos || Boolean(tauriPlatform)
 
   return {
     plugins: [
@@ -87,7 +95,7 @@ export default defineConfig(({ mode }) => {
       ],
     },
     define: {
-      IS_TAURI: JSON.stringify(process.env.IS_TAURI),
+      IS_TAURI: JSON.stringify(isTauri),
       IS_DEV: JSON.stringify(process.env.IS_DEV),
       IS_WEB_APP: JSON.stringify(false),
       IS_MACOS: JSON.stringify(
@@ -99,13 +107,9 @@ export default defineConfig(({ mode }) => {
       IS_LINUX: JSON.stringify(
         process.env.TAURI_ENV_PLATFORM?.includes('linux') ?? false
       ),
-      IS_IOS: JSON.stringify(
-        process.env.TAURI_ENV_PLATFORM?.includes('ios') ?? false
-      ),
-      IS_ANDROID: JSON.stringify(
-        process.env.TAURI_ENV_PLATFORM?.includes('android') ?? false
-      ),
-      PLATFORM: JSON.stringify(process.env.TAURI_ENV_PLATFORM),
+      IS_IOS: JSON.stringify(isIos),
+      IS_ANDROID: JSON.stringify(isAndroid),
+      PLATFORM: JSON.stringify(tauriPlatform || (isAndroid ? 'android' : isIos ? 'ios' : 'web')),
 
       VERSION: JSON.stringify(packageJson.version),
 
