@@ -111,7 +111,7 @@ async function defaultAssistant(): Promise<Assistant> {
 }
 
 function legacyDefaultInstructions(instructions: string): string {
-  return instructions.split('\\n\\nIMAGE GENERATION ROUTING:')[0]
+  return instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
 }
 
 beforeEach(() => {
@@ -268,7 +268,6 @@ describe('migrations', () => {
 
   it('v3 strips the identity preamble when instructions match the verbatim v2 default', async () => {
     const { instructions } = await defaultAssistant()
-    const legacyInstructions = legacyDefaultInstructions(instructions)
     const legacyInstructions = legacyDefaultInstructions(instructions)
     seedAssistant('c', {
       id: 'c',
