@@ -73,7 +73,7 @@ jobs:
       - name: Build Jan workspace packages and Tauri plugin APIs
         run: |
           yarn build:core
-          yarn build:tauri:plugin:api:linux
+          yarn build:tauri:plugin:api
 
       - name: Remove stale generated Android project
         run: rm -rf src-tauri/gen/android
