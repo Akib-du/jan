@@ -5,6 +5,7 @@ import {
   type AssistantService,
   type InternalExtensionContext,
 } from '@janhq/core'
+import { registerDocumentGenerator } from './document-generator'
 
 const V2_IDENTITY_LINE =
   'You are Jan, a helpful AI assistant who assists users with their requests. Jan is trained by Menlo Research (https://www.menlo.ai).'
@@ -19,6 +20,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
   ctx.subscriptions.add(
     ctx.internal.services.provide(ServiceKeys.Assistants, assistants)
   )
+  ctx.subscriptions.add(registerDocumentGenerator(ctx))
 }
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
