@@ -77,6 +77,22 @@ pub(crate) fn resolve_worker_exe<R: tauri::Runtime>(
 
     let mut tried: Vec<PathBuf> = Vec::new();
 
+    // Android packages the worker as a native library so the package manager
+    // extracts it into ApplicationInfo.nativeLibraryDir with executable
+    // permissions. Android's linker exposes that directory through
+    // LD_LIBRARY_PATH; searching it keeps the worker and ggml backend modules
+    // together, which ggml requires for backend loading.
+    #[cfg(target_os = "android")]
+    if let Some(paths) = std::env::var_os("LD_LIBRARY_PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let bundled = dir.join("libjan-llama-worker.so");
+            if bundled.is_file() {
+                return Ok(bundled);
+            }
+            tried.push(bundled);
+        }
+    }
+
     if let Ok(dir) = app_handle.path().resource_dir() {
         let bundled = dir.join("resources/bin").join(worker::worker_file_name());
         if bundled.is_file() {
