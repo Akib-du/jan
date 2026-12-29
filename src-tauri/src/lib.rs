@@ -503,12 +503,8 @@ pub fn run() {
         core::updater::commands::is_update_available,
     ]);
 
-    // Mobile: no updater commands
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let app_builder = app_builder.invoke_handler(invoke_commands_with_extras![
-        // Mobile-specific remote provider commands
-        core::server::remote_provider_commands::abort_remote_stream,
-    ]);
+    // Mobile uses the base command handler; stream cancellation is handled by
+    // the frontend request lifecycle on this target.
 
     let app = app_builder
         .manage(AppState {
