@@ -101,19 +101,28 @@ function textFile(name: string, text: string): ZipFile {
 }
 
 function docx(title: string, content: string): string {
-  const paragraphs = [`<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">${xml(title)}</w:t></w:r></w:p>`]
-  for (const line of content.replace(/\r/g, '').split('\n')) {
-    if (!line.trim()) { paragraphs.push('<w:p/>'); continue }
-    const heading = /^(#{1,3})\s+/.exec(line)
-    const bullet = /^[-*]\s+/.test(line)
-    const value = line.replace(/^#{1,3}\s+/, '').replace(/^[-*]\s+/, '')
-    const style = heading ? `<w:pPr><w:pStyle w:val="Heading${heading[1].length}"/></w:pPr>` : bullet ? '<w:pPr><w:pStyle w:val="ListParagraph"/></w:pPr>' : ''
-    paragraphs.push(`<w:p>${style}<w:r><w:t xml:space="preserve">${xml(bullet ? '- ' + value : value)}</w:t></w:r></w:p>`)
+  const paragraphs = [
+    `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="17324D"/><w:sz w:val="36"/></w:rPr><w:t xml:space="preserve">${xml(title)}</w:t></w:r></w:p>`,
+    '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="20" w:space="8" w:color="0F8B8D"/></w:pBdr><w:spacing w:after="260"/></w:pPr></w:p>',
+  ]
+  for (const line of content.replace(/\\r/g, '').split('\\n')) {
+    if (!line.trim()) { paragraphs.push('<w:p><w:pPr><w:spacing w:after="100"/></w:pPr></w:p>'); continue }
+    const heading = /^(#{1,3})\\s+/.exec(line)
+    const bullet = /^[-*]\\s+/.test(line)
+    const numbered = /^\\d+[.)]\\s+/.test(line)
+    const value = line.replace(/^#{1,3}\\s+/, '').replace(/^[-*]\\s+/, '').replace(/^\\d+[.)]\\s+/, '')
+    const style = heading ? `<w:pPr><w:pStyle w:val="Heading${heading[1].length}"/></w:pPr>`
+      : bullet || numbered ? '<w:pPr><w:pStyle w:val="ListParagraph"/></w:pPr>' : '<w:pPr><w:spacing w:after="150" w:line="340" w:lineRule="auto"/></w:pPr>'
+    const prefix = bullet ? '•  ' : numbered ? line.match(/^\\d+[.)]/)?.[0] + '  ' : ''
+    paragraphs.push(`<w:p>${style}<w:r><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:lang w:val="en-US" w:eastAsia="bn-BD" w:bidi="bn-BD"/></w:rPr><w:t xml:space="preserve">${xml(prefix + value)}</w:t></w:r></w:p>`)
   }
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:right="1320" w:bottom="1200" w:left="1320"/></w:sectPr></w:body></w:document>`
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:lang w:val="en-US" w:eastAsia="bn-BD" w:bidi="bn-BD"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="140" w:line="340" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="17324D"/><w:sz w:val="36"/></w:rPr><w:pPr><w:spacing w:after="260"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="320" w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="DCE7EC"/></w:pBdr></w:pPr><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="0F6B70"/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="240" w:after="100"/></w:pPr><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="245B78"/><w:sz w:val="26"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="180" w:after="80"/></w:pPr><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="36566A"/><w:sz w:val="23"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="360" w:hanging="180"/><w:spacing w:after="90"/></w:pPr></w:style></w:styles>`
   return zip([
-    textFile('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+    textFile('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'),
     textFile('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    textFile('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+    textFile('word/styles.xml', styles),
     textFile('word/document.xml', documentXml),
   ])
 }
@@ -236,14 +245,14 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
 export function registerDocumentGenerationTool(ctx: InternalExtensionContext): void {
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create a local PDF, DOCX, XLSX spreadsheet, or PPTX presentation inside Jan without Python or external apps. Use when the user asks to create or export a document. Provide full content; for XLSX provide comma-separated or tab-separated rows, and for PPTX separate slides with a line containing ---. DOCX/XLSX/PPTX support Unicode text; PDF currently supports Latin/English characters.',
+    description: 'Create a polished, modern, minimalist academic PDF, DOCX, XLSX spreadsheet, or PPTX presentation locally in Jan. Use strong document hierarchy, restrained academic colors, clean typography, consistent spacing, properly styled headings and readable lists. For Bengali or other complex-script text, create DOCX and use Nirmala UI as the Bengali-capable font fallback; do not create a PDF that would show missing-glyph squares. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['pdf', 'docx', 'xlsx', 'pptx'], description: 'Output format.' },
         title: { type: 'string', description: 'Document title.' },
         filename: { type: 'string', description: 'Optional output filename.' },
-        content: { type: 'string', description: 'Full document body. Use Markdown headings and bullet lines for DOCX/PDF.' },
+        content: { type: 'string', description: 'Full document body. Use Markdown headings (#, ##, ###), bullet lines and numbered lists. Preserve all Bengali Unicode text exactly. Use clear academic structure, concise section headings, tables where appropriate, captions and references when supplied.' },
       },
       required: ['format', 'content'],
     },
