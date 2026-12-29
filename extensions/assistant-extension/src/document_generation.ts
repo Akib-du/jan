@@ -102,19 +102,19 @@ function textFile(name: string, text: string): ZipFile {
 
 function docx(title: string, content: string): string {
   const paragraphs = [
-    `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="17324D"/><w:sz w:val="36"/></w:rPr><w:t xml:space="preserve">${xml(title)}</w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI" w:hint="cs"/><w:b/><w:color w:val="17324D"/><w:sz w:val="36"/></w:rPr><w:t xml:space="preserve">${xml(title)}</w:t></w:r></w:p>`,
     '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="20" w:space="8" w:color="0F8B8D"/></w:pBdr><w:spacing w:after="260"/></w:pPr></w:p>',
   ]
-  for (const line of content.replace(/\\r/g, '').split('\\n')) {
+  for (const line of content.replace(/\r/g, '').split('\n')) {
     if (!line.trim()) { paragraphs.push('<w:p><w:pPr><w:spacing w:after="100"/></w:pPr></w:p>'); continue }
-    const heading = /^(#{1,3})\\s+/.exec(line)
-    const bullet = /^[-*]\\s+/.test(line)
-    const numbered = /^\\d+[.)]\\s+/.test(line)
-    const value = line.replace(/^#{1,3}\\s+/, '').replace(/^[-*]\\s+/, '').replace(/^\\d+[.)]\\s+/, '')
+    const heading = /^(#{1,3})\s+/.exec(line)
+    const bullet = /^[-*]\s+/.test(line)
+    const numbered = /^\d+[.)]\s+/.test(line)
+    const value = line.replace(/^#{1,3}\s+/, '').replace(/^[-*]\s+/, '').replace(/^\d+[.)]\s+/, '')
     const style = heading ? `<w:pPr><w:pStyle w:val="Heading${heading[1].length}"/></w:pPr>`
       : bullet || numbered ? '<w:pPr><w:pStyle w:val="ListParagraph"/></w:pPr>' : '<w:pPr><w:spacing w:after="150" w:line="340" w:lineRule="auto"/></w:pPr>'
-    const prefix = bullet ? '•  ' : numbered ? line.match(/^\\d+[.)]/)?.[0] + '  ' : ''
-    paragraphs.push(`<w:p>${style}<w:r><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:lang w:val="en-US" w:eastAsia="bn-BD" w:bidi="bn-BD"/></w:rPr><w:t xml:space="preserve">${xml(prefix + value)}</w:t></w:r></w:p>`)
+    const prefix = bullet ? '•  ' : numbered ? line.match(/^\d+[.)]/)?.[0] + '  ' : ''
+    paragraphs.push(`<w:p>${style}<w:r><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:lang w:val="en-US" w:eastAsia="bn-BD" w:bidi="bn-BD"/><w:rtl w:val="0"/></w:rPr><w:t xml:space="preserve">${xml(prefix + value)}</w:t></w:r></w:p>`)
   }
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1200" w:right="1320" w:bottom="1200" w:left="1320"/></w:sectPr></w:body></w:document>`
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:lang w:val="en-US" w:eastAsia="bn-BD" w:bidi="bn-BD"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="140" w:line="340" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="17324D"/><w:sz w:val="36"/></w:rPr><w:pPr><w:spacing w:after="260"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="320" w:after="140"/><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="5" w:color="DCE7EC"/></w:pBdr></w:pPr><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="0F6B70"/><w:sz w:val="30"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="240" w:after="100"/></w:pPr><w:rPr><w:rFonts w:ascii="Aptos Display" w:hAnsi="Aptos Display" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="245B78"/><w:sz w:val="26"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:keepNext/><w:pPr><w:spacing w:before="180" w:after="80"/></w:pPr><w:rPr><w:rFonts w:ascii="Aptos" w:hAnsi="Aptos" w:eastAsia="Nirmala UI" w:cs="Nirmala UI"/><w:b/><w:color w:val="36566A"/><w:sz w:val="23"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="360" w:hanging="180"/><w:spacing w:after="90"/></w:pPr></w:style></w:styles>`
@@ -167,13 +167,13 @@ function pptx(title: string, content: string): string {
     textFile('ppt/slideMasters/_rels/slideMaster1.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>'),
     textFile('ppt/slideLayouts/slideLayout1.xml', '<?xml version="1.0" encoding="UTF-8"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank"><p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'),
     textFile('ppt/slideLayouts/_rels/slideLayout1.xml.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>'),
-    textFile('ppt/theme/theme1.xml', '<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Jan"><a:themeElements><a:clrScheme name="Jan"><a:dk1><a:srgbClr val="1F2937"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="374151"/></a:dk2><a:lt2><a:srgbClr val="F9FAFB"/></a:lt2><a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="0D9488"/></a:accent2><a:accent3><a:srgbClr val="D97706"/></a:accent3><a:accent4><a:srgbClr val="7C3AED"/></a:accent4><a:accent5><a:srgbClr val="DB2777"/></a:accent5><a:accent6><a:srgbClr val="64748B"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Jan"><a:majorFont><a:latin typeface="Aptos Display"/></a:majorFont><a:minorFont><a:latin typeface="Aptos"/></a:minorFont></a:fontScheme><a:fmtScheme name="Jan"><a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/></a:fmtScheme></a:themeElements></a:theme>'),
+    textFile('ppt/theme/theme1.xml', '<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Jan"><a:themeElements><a:clrScheme name="Jan"><a:dk1><a:srgbClr val="1F2937"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="374151"/></a:dk2><a:lt2><a:srgbClr val="F9FAFB"/></a:lt2><a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="0D9488"/></a:accent2><a:accent3><a:srgbClr val="D97706"/></a:accent3><a:accent4><a:srgbClr val="7C3AED"/></a:accent4><a:accent5><a:srgbClr val="DB2777"/></a:accent5><a:accent6><a:srgbClr val="64748B"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Jan"><a:majorFont><a:latin typeface="Aptos Display"/><a:ea typeface="Nirmala UI"/><a:cs typeface="Nirmala UI"/></a:majorFont><a:minorFont><a:latin typeface="Aptos"/><a:ea typeface="Nirmala UI"/><a:cs typeface="Nirmala UI"/></a:minorFont></a:fontScheme><a:fmtScheme name="Jan"><a:fillStyleLst/><a:lnStyleLst/><a:effectStyleLst/><a:bgFillStyleLst/></a:fmtScheme></a:themeElements></a:theme>'),
   )
   sections.forEach((section, index) => {
     const lines = section.split('\n')
     const heading = lines.shift()?.replace(/^#{1,3}\s*/, '') || title
     const body = [heading, ...lines].filter(Boolean)
-    const shape = (id: number, name: string, y: number, h: number, text: string, size: number, bold: boolean) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xml(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="550000" y="${y}"/><a:ext cx="11000000" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US" sz="${size}" b="${bold ? 1 : 0}"/><a:t>${xml(text)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`
+    const shape = (id: number, name: string, y: number, h: number, text: string, size: number, bold: boolean) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xml(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="550000" y="${y}"/><a:ext cx="11000000" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US" sz="${size}" b="${bold ? 1 : 0}"><a:latin typeface="Aptos"/><a:ea typeface="Nirmala UI"/><a:cs typeface="Nirmala UI"/></a:rPr><a:t>${xml(text)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`
     const titleShape = shape(2, 'Title', 320000, 850000, index === 0 ? title : heading, 2800, true)
     const bodyShapes = body.map((line, i) => shape(i + 3, 'Text ' + (i + 1), 1400000 + i * 450000, 420000, line.replace(/^[-*]\s*/, '- '), 1700, false)).join('')
     const slide = `<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${titleShape}${bodyShapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
@@ -190,12 +190,12 @@ function pdf(title: string, content: string): string {
   }
   type Line = { text: string; kind: 'heading' | 'body' | 'bullet' | 'blank' }
   const lines: Line[] = []
-  for (const raw of content.replace(/\\r/g, '').split('\\n')) {
+  for (const raw of content.replace(/\r/g, '').split('\n')) {
     if (!raw.trim()) { lines.push({ text: '', kind: 'blank' }); continue }
-    const heading = /^(#{1,3})\\s+(.+)/.exec(raw)
+    const heading = /^(#{1,3})\s+(.+)/.exec(raw)
     if (heading) { lines.push({ text: heading[2], kind: 'heading' }); continue }
-    const bullet = /^[-*]\\s+(.+)/.exec(raw)
-    const numbered = /^(\\d+[.)])\\s+(.+)/.exec(raw)
+    const bullet = /^[-*]\s+(.+)/.exec(raw)
+    const numbered = /^(\d+[.)])\s+(.+)/.exec(raw)
     const text = bullet ? '-  ' + bullet[1] : numbered ? numbered[1] + '  ' + numbered[2] : raw
     const kind = bullet || numbered ? 'bullet' : 'body'
     for (let i = 0; i < text.length; i += 88) lines.push({ text: text.slice(i, i + 88), kind })
@@ -240,18 +240,18 @@ function pdf(title: string, content: string): string {
     commands.push('q 0.83 0.88 0.90 RG 0.7 w 48 42 m 547 42 l S Q')
     commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 48 27 Td (JAN  /  DOCUMENT GENERATOR) Tj ET')
     commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 520 27 Td (' + (i + 1) + ' / ' + pages.length + ') Tj ET')
-    const stream = commands.join('\\n')
+    const stream = commands.join('\n')
     const contentId = 6 + i * 2
     objects[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
-    objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`
+    objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`
   })
-  let output = '%PDF-1.4\\n'
+  let output = '%PDF-1.4\n'
   const offsets = [0]
-  for (let i = 1; i < objects.length; i++) { offsets[i] = new TextEncoder().encode(output).length; output += `${i} 0 obj\\n${objects[i]}\\nendobj\\n` }
+  for (let i = 1; i < objects.length; i++) { offsets[i] = new TextEncoder().encode(output).length; output += `${i} 0 obj\n${objects[i]}\nendobj\n` }
   const xref = new TextEncoder().encode(output).length
-  output += `xref\\n0 ${objects.length}\\n0000000000 65535 f \\n`
-  for (let i = 1; i < objects.length; i++) output += String(offsets[i]).padStart(10, '0') + ' 00000 n \\n'
-  output += `trailer\\n<< /Size ${objects.length} /Root 1 0 R >>\\nstartxref\\n${xref}\\n%%EOF`
+  output += `xref\n0 ${objects.length}\n0000000000 65535 f \n`
+  for (let i = 1; i < objects.length; i++) output += String(offsets[i]).padStart(10, '0') + ' 00000 n \n'
+  output += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
   return base64(new TextEncoder().encode(output))
 }
 
@@ -283,7 +283,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
 export function registerDocumentGenerationTool(ctx: InternalExtensionContext): void {
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create a polished, modern, minimalist academic PDF, DOCX, XLSX spreadsheet, or PPTX presentation locally in Jan. Use strong document hierarchy, restrained academic colors, clean typography, consistent spacing, properly styled headings and readable lists. For Bengali or other complex-script text, create DOCX and use Nirmala UI as the Bengali-capable font fallback; do not create a PDF that would show missing-glyph squares. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
+    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Design documents rather than dumping plain text: use an editorial title treatment, restrained navy/teal/stone palette, generous margins, clear typographic hierarchy, readable line length, consistent paragraph rhythm, elegant section dividers, styled lists, and well-aligned tables when the content calls for them. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For Bengali or mixed Bengali-English text, create DOCX and explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata; preserve Unicode exactly and never replace Bengali characters with empty squares. The built-in PDF renderer is Latin-only, so do not route Bengali text to PDF; explain that DOCX is the supported Bengali format. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
