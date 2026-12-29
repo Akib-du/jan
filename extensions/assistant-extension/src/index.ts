@@ -248,8 +248,8 @@ Current date: {{current_date}}`
     // Migration v3 must compare against the historical v3 prompt, not the
     // v4 ComfyUI routing instructions appended to today's default assistant.
     const legacyDefaultInstructions =
-      this.defaultAssistant.instructions.split('\\n\\nIMAGE GENERATION ROUTING:')[0]
-    const expectedOldInstructions = `${V2_IDENTITY_LINE}\\n\\n${legacyDefaultInstructions}`
+      this.defaultAssistant.instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
+    const expectedOldInstructions = `${V2_IDENTITY_LINE}\n\n${legacyDefaultInstructions}`
     const assistants = await this.getAssistants()
 
     for (const assistant of assistants) {
@@ -279,7 +279,7 @@ Current date: {{current_date}}`
   private async migrateComfyUIInstructions(): Promise<void> {
     const instruction = [
       'IMAGE GENERATION ROUTING:',
-      'When the user asks you to create, draw, paint, render, illustrate, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
+      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
     ].join('\n')
 
     const assistants = await this.readAssistantsFromDisk()
@@ -384,7 +384,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-IMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.\n\nCurrent date: {{current_date}}`,
+IMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.\n\nCurrent date: {{current_date}}`,
     tools: [
       {
         type: 'retrieval',
