@@ -359,7 +359,7 @@ Current date: {{current_date}}`
 
   /** Replaces only Jan's managed image-routing section; user prompt text remains intact. */
   private async migrateStrictImageRouting(): Promise<void> {
-    const marker = '\\n\\nIMAGE GENERATION ROUTING:\\n'
+    const marker = '\n\nIMAGE GENERATION ROUTING:\n'
     const strictRouting = [
       'IMAGE GENERATION ROUTING:',
       'HARD RULE — IMAGE CREATION:',
@@ -370,19 +370,19 @@ Current date: {{current_date}}`
       'If a model is installed, call generate_image_with_jan immediately with a detailed prompt inferred from the user request and sensible defaults. Do not ask for confirmation when the model is already installed.',
       'If no model is installed, tell the user which model is recommended and ask permission to download it; after approval call download_jan_image_model, then generate.',
       'Return the generated image from the tool result. Never claim success unless the tool returns an actual saved image path.'
-    ].join('\\n')
+    ].join('\n')
     try {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
         const start = assistant.instructions.indexOf(marker)
         if (start < 0) continue
-        const end = assistant.instructions.indexOf('\\n\\nDOCUMENT GENERATION ROUTING:', start + marker.length)
+        const end = assistant.instructions.indexOf('\n\nDOCUMENT GENERATION ROUTING:', start + marker.length)
         if (end < 0) continue
         assistant.instructions =
           assistant.instructions.slice(0, start) +
-          '\\n\\n' + strictRouting +
+          '\n\n' + strictRouting +
           assistant.instructions.slice(end)
-        await this.writeAssistantToDisk(assistant)
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])\n        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
       }
     } catch (error) {
       this.log.error('Failed to enforce local-only image generation routing:', error)
