@@ -133,4 +133,10 @@ export const APIs = {
   }, {}),
   openExternalUrl,
   onDownloadProgress,
+  // Binary document exports use a scoped native writer. The generated file
+  // remains inside Jan's data folder on both desktop and Android.
+  writeBlob: (path: string, data: string) => {
+    if (!isPlatformTauri()) return Promise.resolve(null)
+    return getServiceHub().core().invoke('write_blob', { path, data })
+  },
 }
