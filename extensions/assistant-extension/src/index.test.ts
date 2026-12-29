@@ -283,11 +283,11 @@ describe('migrations', () => {
 
   it('migrates the exact previous stock ComfyUI prompt to Jan native image generation', async () => {
     const defaults = await defaultAssistant()
-    const stockInstructions = defaults.instructions.split('\\n\\nIMAGE GENERATION ROUTING:')[0]
-    const oldInstructions = stockInstructions + '\\n\\n' + [
+    const stockInstructions = defaults.instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
+    const oldInstructions = stockInstructions + '\n\n' + [
       'IMAGE GENERATION ROUTING:',
       'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
-    ].join('\\n')
+    ].join('\n')
     seedAssistant('legacy', { id: 'legacy', instructions: oldInstructions })
     await activated()
     expect(readAssistant('legacy').instructions).toContain('generate_image_with_jan')
