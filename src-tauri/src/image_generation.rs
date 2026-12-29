@@ -189,7 +189,7 @@ pub fn list_image_models<R: Runtime>(
             Some(name) => name.to_owned(),
             None => continue,
         };
-        if filename == SD15_FP16_FILENAME || matches!(filename.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5) {
+        if filename == SD15_FP16_FILENAME || matches!(filename.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5 | FLUX_DIFFUSION | FLUX_DEV_DIFFUSION) {
             continue;
         }
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
@@ -470,7 +470,7 @@ pub async fn generate_image<R: Runtime>(
                 .map(|entry| entry.path())
                 .filter(|path| path.is_file() && allowed_model_extension(path))
                 .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(str::to_owned))
-                .filter(|name| !matches!(name.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5))
+                .filter(|name| !matches!(name.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5 | FLUX_DIFFUSION | FLUX_DEV_DIFFUSION))
                 .collect::<Vec<_>>();
             installed.sort();
             installed.into_iter().next().ok_or_else(|| {
