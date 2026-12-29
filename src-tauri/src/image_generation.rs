@@ -394,6 +394,35 @@ pub async fn generate_image<R: Runtime>(
     let generated_path = output_path.clone();
 
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // Prefer an available Vulkan GPU (including AMD Radeon) for the diffusion
+        // network. If no Vulkan device is enumerated, leave backend selection to
+        // the engine so CPU-only systems can still generate images.
+        let mut device_probe = Command::new(&executable);
+        device_probe
+            .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
+            .arg("--list-devices");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            device_probe.creation_flags(0x0800_0000);
+        }
+        let vulkan_device = device_probe.output().ok().and_then(|devices| {
+            if !devices.status.success() {
+                return None;
+            }
+            let listing = format!(
+                "{}\\n{}",
+                String::from_utf8_lossy(&devices.stdout),
+                String::from_utf8_lossy(&devices.stderr)
+            );
+            listing.lines().find_map(|line| {
+                let name = line.split('\\t').next()?.trim();
+                name.to_ascii_lowercase()
+                    .starts_with("vulkan")
+                    .then(|| name.to_owned())
+            })
+        });
+
         let mut command = Command::new(&executable);
         command
             .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
@@ -417,6 +446,10 @@ pub async fn generate_image<R: Runtime>(
             .arg(seed)
             .arg("-o")
             .arg(&generated_path);
+
+        if let Some(device) = vulkan_device {
+            command.arg("--backend").arg(format!("diffusion={device}"));
+        }
 
         #[cfg(windows)]
         {
