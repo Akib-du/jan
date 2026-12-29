@@ -15,6 +15,9 @@ pub mod core;
 mod image_generation;
 
 #[cfg(not(feature = "cli"))]
+mod document_generation;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -61,6 +64,8 @@ macro_rules! invoke_commands_with_extras {
         image_generation::list_image_models,
         image_generation::download_image_model,
         image_generation::generate_image,
+        // Native local document generator file writer.
+        document_generation::write_generated_document,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
