@@ -301,9 +301,9 @@ pub async fn download_image_model<R: Runtime>(
         } else {
             (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q2_K.gguf", "FLUX.1-schnell Q2_K")
         };
-        download_model_component(&app_handle, &client, &directory, diffusion_filename, diffusion_url, model_id).await?;
+        download_model_component(&app_handle, &client, &directory, diffusion_filename, diffusion_url, &model_id).await?;
         for (filename, url) in FLUX_COMPONENTS.iter().skip(1) {
-            download_model_component(&app_handle, &client, &directory, filename, url, model_id).await?;
+            download_model_component(&app_handle, &client, &directory, filename, url, &model_id).await?;
         }
         let path = directory.join(diffusion_filename);
         let size = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
