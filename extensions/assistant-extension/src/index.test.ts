@@ -110,6 +110,10 @@ async function defaultAssistant(): Promise<Assistant> {
   return seeded
 }
 
+function legacyDefaultInstructions(instructions: string): string {
+  return instructions.split('\\n\\nIMAGE GENERATION ROUTING:')[0]
+}
+
 beforeEach(() => {
   files = new Map()
   dirs = new Set()
@@ -245,7 +249,7 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('a')
-    expect(migrated.instructions).toBe(instructions)
+    expect(migrated.instructions).toBe(legacyDefaultInstructions(instructions))
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
@@ -257,7 +261,7 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('b')
-    expect(migrated.instructions).toBe(instructions)
+    expect(migrated.instructions).toBe(legacyDefaultInstructions(instructions))
     expect(migrated.instructions).not.toContain('Menlo Research')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
@@ -296,6 +300,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('3')
+    expect(files.get(VERSION_FILE)).toBe('4')
   })
 })
