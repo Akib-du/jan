@@ -83,6 +83,11 @@ jobs:
           yarn workspace @janhq/vector-db-extension build
           yarn workspace @janhq/rag-extension build
 
+      - name: Verify assistant and document generator
+        run: |
+          yarn workspace @janhq/assistant-extension test
+          yarn workspace @janhq/assistant-extension exec tsc --noEmit
+
       - name: Remove stale generated Android project
         run: rm -rf src-tauri/gen/android
 
