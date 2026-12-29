@@ -88,10 +88,38 @@ jobs:
         shell: pwsh
         run: cargo install ctoml
 
-      - name: Provision the Jan inference engine toolchain
-        uses: ./.github/actions/setup-engine-toolchain
-        with:
-          variant: ${{ inputs.engine_variant || 'vulkan' }}
+      - name: Select Jan inference engine variant
+        shell: bash
+        run: echo "JAN_ENGINE_VARIANT=${{ inputs.engine_variant || 'vulkan' }}" >> "$GITHUB_ENV"
+
+      - name: Provision the Vulkan SDK
+        if: contains(inputs.engine_variant || 'vulkan', 'vulkan')
+        shell: bash
+        run: |
+          if command -v glslc >/dev/null 2>&1; then
+            echo "engine toolchain: Vulkan SDK already available"
+          else
+            curl -fL -o "$RUNNER_TEMP/vulkan-sdk.exe" https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/vulkan_sdk.exe
+            "$RUNNER_TEMP/vulkan-sdk.exe" --root 'C:\\VulkanSDK' --accept-licenses --default-answer --confirm-command install
+          fi
+          echo 'VULKAN_SDK=C:\\VulkanSDK' >> "$GITHUB_ENV"
+          echo 'C:\\VulkanSDK\\Bin' >> "$GITHUB_PATH"
+
+      - name: Ensure Ninja and Clang are available
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            choco install ninja -y --no-progress
+            echo 'C:\\ProgramData\\chocolatey\\bin' >> "$GITHUB_PATH"
+          fi
+          if ! command -v clang >/dev/null 2>&1; then
+            choco install llvm -y --no-progress
+            echo 'C:\\Program Files\\LLVM\\bin' >> "$GITHUB_PATH"
+          fi
+
+      - name: Verify the inference engine toolchain
+        shell: bash
+        run: make check-engine-toolchain
 
       - name: Install dependencies and build Jan extensions
         shell: bash
@@ -142,7 +170,7 @@ jobs:
         run: yarn build
 
       - name: Upload NSIS installer
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v4.6.2.6.2
         with:
           name: Jan-ComfyUI-Windows-NSIS-unsigned
           path: src-tauri/target/release/bundle/nsis/*.exe
@@ -150,7 +178,7 @@ jobs:
           retention-days: 14
 
       - name: Upload MSI installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: Jan-ComfyUI-Windows-MSI-unsigned
           path: src-tauri/target/release/bundle/msi/*.msi
@@ -159,7 +187,7 @@ jobs:
 
       - name: Upload engine build log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v4.6.2
         with:
           name: Jan-ComfyUI-engine-build-log
           path: src-tauri/target/engine-build.log
