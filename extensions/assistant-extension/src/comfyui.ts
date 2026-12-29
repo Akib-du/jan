@@ -4,12 +4,13 @@ import {
   type MCPTool,
   type MCPToolCallResult,
 } from '@janhq/core'
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 
-const TOOL_NAME = 'generate_image_with_comfyui'
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8188'
+const GENERATE_TOOL = 'generate_image_with_jan'
+const LIST_TOOL = 'list_jan_image_models'
+const DOWNLOAD_TOOL = 'download_jan_image_model'
+const STATUS_TOOL = 'get_jan_image_engine_status'
 const MAX_PROMPT_LENGTH = 12000
-const MAX_WORKFLOW_LENGTH = 1_000_000
-const DEFAULT_TIMEOUT_MS = 180_000
 
 type JsonObject = Record<string, unknown>
 
@@ -19,13 +20,14 @@ interface GenerateArgs {
   width?: number
   height?: number
   steps?: number
+  cfg_scale?: number
   seed?: number
-  model?: string
+  model_file?: string
 }
 
 function asObject(value: unknown): JsonObject | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as JsonObject)
+    ? value as JsonObject
     : undefined
 }
 
@@ -35,300 +37,203 @@ function boundedInteger(value: unknown, fallback: number, min: number, max: numb
   return Math.max(min, Math.min(max, Math.round(n)))
 }
 
-function imageDimension(value: unknown): number {
-  const bounded = boundedInteger(value, 1024, 64, 2048)
-  // ComfyUI latent-image nodes generally require dimensions divisible by 8.
-  return Math.max(64, Math.min(2048, Math.round(bounded / 8) * 8))
-}
-
-function parseArgs(input: unknown): GenerateArgs | undefined {
+function parseGenerateArgs(input: unknown): GenerateArgs | undefined {
   const args = asObject(input)
   if (!args || typeof args.prompt !== 'string') return undefined
   const prompt = args.prompt.trim()
   if (!prompt || prompt.length > MAX_PROMPT_LENGTH) return undefined
-  if (args.negative_prompt !== undefined && typeof args.negative_prompt !== 'string') {
-    return undefined
-  }
-  if (args.model !== undefined && typeof args.model !== 'string') return undefined
+  if (args.negative_prompt !== undefined && typeof args.negative_prompt !== 'string') return undefined
+  if (args.model_file !== undefined && typeof args.model_file !== 'string') return undefined
   return {
     prompt,
     negative_prompt: typeof args.negative_prompt === 'string' ? args.negative_prompt : '',
-    width: imageDimension(args.width),
-    height: imageDimension(args.height),
-    steps: boundedInteger(args.steps, 24, 1, 100),
-    seed: boundedInteger(args.seed, Math.floor(Math.random() * 2 ** 31), 0, 2 ** 31 - 1),
-    model: typeof args.model === 'string' ? args.model.trim() : undefined,
+    width: boundedInteger(args.width, 512, 256, 1024),
+    height: boundedInteger(args.height, 512, 256, 1024),
+    steps: boundedInteger(args.steps, 24, 1, 60),
+    cfg_scale: typeof args.cfg_scale === 'number' && Number.isFinite(args.cfg_scale)
+      ? Math.max(1, Math.min(20, args.cfg_scale))
+      : 7,
+    seed: boundedInteger(args.seed, -1, -1, 2147483647),
+    model_file: typeof args.model_file === 'string' ? args.model_file.trim() : undefined,
   }
 }
 
-function loopbackBaseUrl(raw: unknown): URL {
-  const url = new URL(typeof raw === 'string' && raw.trim() ? raw.trim() : DEFAULT_BASE_URL)
-  const host = url.hostname.toLowerCase()
-  if (
-    url.protocol !== 'http:' ||
-    !['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host) ||
-    url.username ||
-    url.password
-  ) {
-    throw new Error('ComfyUI URL must be a local loopback address, for example http://127.0.0.1:8188')
-  }
-  url.pathname = url.pathname.replace(/\/+$/, '')
-  url.search = ''
-  url.hash = ''
-  return url
-}
-
-async function requestJson(
-  ctx: InternalExtensionContext,
-  base: URL,
-  path: string,
-  init?: RequestInit
-): Promise<unknown> {
-  const url = new URL(path.replace(/^\/+/, ''), base.href.replace(/\/$/, '') + '/')
-  const response = await ctx.internal.loopbackFetch(url, init)
-  const body = await response.text()
-  if (!response.ok) {
-    throw new Error(`ComfyUI returned HTTP ${response.status}: ${body.slice(0, 500)}`)
-  }
-  try {
-    return JSON.parse(body)
-  } catch {
-    throw new Error(`ComfyUI returned invalid JSON from ${path}`)
-  }
-}
-
-function defaultCheckpointWorkflow(
-  args: GenerateArgs,
-  model: string
-): JsonObject {
-  return {
-    '4': {
-      class_type: 'CheckpointLoaderSimple',
-      inputs: { ckpt_name: model },
-    },
-    '5': {
-      class_type: 'CLIPTextEncode',
-      inputs: { text: args.prompt, clip: ['4', 1] },
-    },
-    '6': {
-      class_type: 'CLIPTextEncode',
-      inputs: { text: args.negative_prompt ?? '', clip: ['4', 1] },
-    },
-    '7': {
-      class_type: 'EmptyLatentImage',
-      inputs: { width: args.width, height: args.height, batch_size: 1 },
-    },
-    '3': {
-      class_type: 'KSampler',
-      inputs: {
-        seed: args.seed,
-        steps: args.steps,
-        cfg: 7,
-        sampler_name: 'dpmpp_2m',
-        scheduler: 'karras',
-        denoise: 1,
-        model: ['4', 0],
-        positive: ['5', 0],
-        negative: ['6', 0],
-        latent_image: ['7', 0],
-      },
-    },
-    '8': {
-      class_type: 'VAEDecode',
-      inputs: { samples: ['3', 0], vae: ['4', 2] },
-    },
-    '9': {
-      class_type: 'SaveImage',
-      inputs: { filename_prefix: 'Jan_ComfyUI', images: ['8', 0] },
-    },
-  }
-}
-
-function applyWorkflowVariables(value: unknown, variables: Record<string, string | number>): unknown {
-  if (Array.isArray(value)) {
-    return value.map((entry) => applyWorkflowVariables(entry, variables))
-  }
-  if (value !== null && typeof value === 'object') {
-    const out: JsonObject = {}
-    for (const [key, entry] of Object.entries(value as JsonObject)) {
-      out[key] = applyWorkflowVariables(entry, variables)
-    }
-    return out
-  }
-  if (typeof value !== 'string') return value
-  if (Object.prototype.hasOwnProperty.call(variables, value)) return variables[value]
-  return value.replace(/\{\{(prompt|negative_prompt|seed|width|height|steps|model)\}\}/g, (_match, key: string) =>
-    String(variables[`{{${key}}}`] ?? '')
-  )
-}
-
-function outputImageLinks(base: URL, outputs: JsonObject): string[] {
-  const links: string[] = []
-  for (const key of Object.keys(outputs)) {
-    const images = asObject(outputs[key])?.images
-    if (!Array.isArray(images)) continue
-    for (const image of images) {
-      const item = asObject(image)
-      if (!item || typeof item.filename !== 'string') continue
-      const query = new URLSearchParams({
-        filename: item.filename,
-        subfolder: typeof item.subfolder === 'string' ? item.subfolder : '',
-        type: typeof item.type === 'string' ? item.type : 'output',
-      })
-      links.push(new URL(`view?${query.toString()}`, base.href.replace(/\/$/, '') + '/').toString())
-    }
-  }
-  return links
-}
-
-async function waitForImages(
-  ctx: InternalExtensionContext,
-  base: URL,
-  promptId: string
-): Promise<string[]> {
-  const started = Date.now()
-  while (Date.now() - started < DEFAULT_TIMEOUT_MS) {
-    const history = asObject(await requestJson(ctx, base, `history/${encodeURIComponent(promptId)}`))
-    const task = asObject(history?.[promptId])
-    if (task) {
-      const status = asObject(task.status)
-      if (status?.status_str === 'error' || status?.completed === false && status?.messages) {
-        throw new Error('ComfyUI reported that the image workflow failed. Check the ComfyUI console for node errors.')
-      }
-      const outputs = asObject(task.outputs)
-      if (outputs) {
-        const links = outputImageLinks(base, outputs)
-        if (links.length) return links
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-  }
-  throw new Error('Timed out waiting for ComfyUI. The workflow may still be running; check its queue in ComfyUI.')
-}
-
-async function generate(
+async function generateWithJan(
   ctx: InternalExtensionContext,
   input: unknown
 ): Promise<MCPToolCallResult> {
-  const args = parseArgs(input)
+  const args = parseGenerateArgs(input)
   if (!args) {
-    const message = 'Expected prompt plus optional negative_prompt, width, height, steps, seed and model.'
+    const message = 'Expected a non-empty prompt plus optional negative_prompt, width, height, steps, cfg_scale, seed and model_file.'
     return { error: message, content: [{ type: 'text', text: message }] }
   }
 
   try {
-    const configuredUrl = await ctx.settings.get('comfyui_base_url')
-    const configuredModel = await ctx.settings.get('comfyui_default_model')
-    const configuredWorkflow = await ctx.settings.get('comfyui_api_workflow')
-    const base = loopbackBaseUrl(configuredUrl)
-    const system = await requestJson(ctx, base, 'system_stats')
-    if (!asObject(system)) throw new Error('ComfyUI is not responding with a valid system status.')
-
-    const workflowText = typeof configuredWorkflow === 'string' ? configuredWorkflow.trim() : ''
-    let workflow: JsonObject
-    const selectedModel = args.model || (typeof configuredModel === 'string' ? configuredModel.trim() : '')
-    if (workflowText) {
-      if (workflowText.length > MAX_WORKFLOW_LENGTH) {
-        throw new Error('The configured ComfyUI API workflow is larger than 1 MB.')
-      }
-      const parsed = asObject(JSON.parse(workflowText))
-      if (!parsed || Object.keys(parsed).length === 0) {
-        throw new Error('The configured workflow must be a non-empty ComfyUI API-format JSON object.')
-      }
-      workflow = applyWorkflowVariables(parsed, {
-        '{{prompt}}': args.prompt,
-        '{{negative_prompt}}': args.negative_prompt ?? '',
-        '{{seed}}': args.seed ?? 0,
-        '{{width}}': args.width ?? 1024,
-        '{{height}}': args.height ?? 1024,
-        '{{steps}}': args.steps ?? 24,
-        '{{model}}': selectedModel,
-      }) as JsonObject
-    } else {
-      const objectInfo = asObject(await requestJson(ctx, base, 'object_info/CheckpointLoaderSimple'))
-      const nodeInfo = asObject(objectInfo?.CheckpointLoaderSimple)
-      const nodeInputs = asObject(nodeInfo?.input)
-      const requiredInputs = asObject(nodeInputs?.required)
-      const rawChoices = requiredInputs?.ckpt_name
-      const choices =
-        Array.isArray(rawChoices) && Array.isArray(rawChoices[0]) ? rawChoices[0] : []
-      const models = choices.filter((choice): choice is string => typeof choice === 'string')
-      if (models.length === 0) {
-        throw new Error('No ComfyUI checkpoint is installed. Add an SD/SDXL checkpoint under ComfyUI/models/checkpoints, or configure an API-format workflow in Jan Settings > Extensions > Jan Assistant.')
-      }
-      const model = selectedModel || models[0]
-      if (!models.includes(model)) {
-        throw new Error(`Checkpoint "${model}" was not found in ComfyUI. Available models: ${models.slice(0, 12).join(', ')}`)
-      }
-      workflow = defaultCheckpointWorkflow(args, model)
-    }
-
-    const queued = asObject(await requestJson(ctx, base, 'prompt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: workflow }),
-    }))
-    const promptId = typeof queued?.prompt_id === 'string' ? queued.prompt_id : ''
-    if (!promptId) {
-      const detail = JSON.stringify(queued?.node_errors ?? queued?.error ?? queued ?? {})
-      throw new Error(`ComfyUI did not queue the workflow: ${detail.slice(0, 900)}`)
-    }
-
-    const images = await waitForImages(ctx, base, promptId)
-    const markdown = images
-      .map((url, index) => `![Generated image ${index + 1}](${url})`)
-      .join('\n\n')
+    const path = await invoke<string>('generate_image', {
+      prompt: args.prompt,
+      negativePrompt: args.negative_prompt ?? '',
+      modelFile: args.model_file,
+      width: args.width,
+      height: args.height,
+      steps: args.steps,
+      cfgScale: args.cfg_scale,
+      seed: args.seed,
+    })
+    const imageUrl = convertFileSrc(path)
     return {
       error: '',
       content: [{
         type: 'text',
-        text: `Generated with ComfyUI (job ${promptId}).\n\n${markdown}\n\n[Open image in ComfyUI](${images[0]})`,
+        text: 'Generated locally with Jan’s built-in image engine.\n\n![Generated image](' + imageUrl + ')\n\nSaved to: ' + path,
       }],
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    ctx.log.error('[ComfyUI] image generation failed:', message)
-    return { error: message, content: [{ type: 'text', text: `ComfyUI image generation failed: ${message}` }] }
+    ctx.log.error('[Jan Image Engine] generation failed:', message)
+    return {
+      error: message,
+      content: [{ type: 'text', text: 'Jan image generation failed: ' + message }],
+    }
   }
 }
 
-export function registerComfyUITools(ctx: InternalExtensionContext): void {
+async function listModels(): Promise<MCPToolCallResult> {
+  try {
+    const [models, status] = await Promise.all([
+      invoke<unknown[]>('list_image_models'),
+      invoke<JsonObject>('image_engine_status'),
+    ])
+    const rows = (models ?? []).map((item) => {
+      const model = asObject(item) ?? {}
+      return '- ' + String(model.name ?? model.filename ?? 'Unknown model') +
+        ' (' + String(model.format ?? 'unknown') + ', ' +
+        (model.installed ? 'installed' : 'not installed') + ')'
+    })
+    const message = [
+      'Jan image engine: ' + (status.available ? 'ready' : 'missing from this installation'),
+      'Models folder: ' + String(status.modelsDirectory ?? 'unknown'),
+      rows.length ? 'Installed image models:\n' + rows.join('\n') : 'No image models are installed yet.',
+      'To install the recommended starter model, use download_jan_image_model with model_id "sd15-fp16".',
+    ].join('\n\n')
+    return { error: '', content: [{ type: 'text', text: message }] }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message, content: [{ type: 'text', text: message }] }
+  }
+}
+
+async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
+  const args = asObject(input)
+  const modelId = typeof args?.model_id === 'string' ? args.model_id : ''
+  if (modelId !== 'sd15-fp16') {
+    const message = 'The available starter model_id is "sd15-fp16".'
+    return { error: message, content: [{ type: 'text', text: message }] }
+  }
+  try {
+    const model = await invoke<JsonObject>('download_image_model', { modelId })
+    return {
+      error: '',
+      content: [{
+        type: 'text',
+        text: 'Image model installed in Jan: ' + String(model.name ?? model.filename) +
+          '\nFile: ' + String(model.filename) +
+          '\nSize: ' + String(model.sizeBytes ?? 'unknown') + ' bytes',
+      }],
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message, content: [{ type: 'text', text: 'Image model download failed: ' + message }] }
+  }
+}
+
+async function imageEngineStatus(): Promise<MCPToolCallResult> {
+  try {
+    const status = await invoke<JsonObject>('image_engine_status')
+    return {
+      error: '',
+      content: [{
+        type: 'text',
+        text: [
+          'Engine: ' + String(status.engine ?? 'unknown'),
+          'Available: ' + (status.available ? 'yes' : 'no'),
+          'Models directory: ' + String(status.modelsDirectory ?? ''),
+          'Generated images directory: ' + String(status.outputDirectory ?? ''),
+          status.available ? '' : 'Engine executable not found: ' + String(status.executable ?? ''),
+        ].filter(Boolean).join('\n'),
+      }],
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message, content: [{ type: 'text', text: message }] }
+  }
+}
+
+function registerTool(
+  ctx: InternalExtensionContext,
+  name: string,
+  description: string,
+  properties: JsonObject,
+  required: string[],
+  call: (args: unknown) => Promise<MCPToolCallResult>
+): void {
   const tool: MCPTool = {
-    name: TOOL_NAME,
-    description:
-      'Generate an image with the local ComfyUI image-generation backend. Call this tool whenever the user asks to create, draw, paint, render, illustrate, or generate an image. Do not use it for questions merely discussing images. The image-generation model is run by ComfyUI; the current chat model should not pretend to create images itself. Provide a clear positive prompt and, when useful, negative_prompt, width, height, steps, seed, or model. Returns the generated image preview and a ComfyUI link.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        prompt: { type: 'string', description: 'Detailed visual prompt for the image to generate.' },
-        negative_prompt: { type: 'string', description: 'Optional things to avoid in the image.' },
-        width: { type: 'integer', minimum: 64, maximum: 2048, description: 'Image width in pixels; default 1024.' },
-        height: { type: 'integer', minimum: 64, maximum: 2048, description: 'Image height in pixels; default 1024.' },
-        steps: { type: 'integer', minimum: 1, maximum: 100, description: 'Sampling steps; default 24.' },
-        seed: { type: 'integer', minimum: 0, maximum: 2147483647, description: 'Optional fixed seed.' },
-        model: { type: 'string', description: 'Optional ComfyUI checkpoint name, e.g. a file under models/checkpoints.' },
-      },
-      required: ['prompt'],
-    },
+    name,
+    description,
+    inputSchema: { type: 'object', properties, required },
     server: RAG_INTERNAL_SERVER,
   }
   ctx.subscriptions.add(ctx.internal.tools.register({
-    name: TOOL_NAME,
+    name,
     definition: () => tool,
-    call: (args) => generate(ctx, args),
+    call,
   }))
+}
 
-  ctx.subscriptions.add(ctx.commands.registerCommand('comfyui.testConnection', async () => {
-    try {
-      const raw = await ctx.settings.get('comfyui_base_url')
-      const base = loopbackBaseUrl(raw)
-      await requestJson(ctx, base, 'system_stats')
-      ctx.ui.notify({ level: 'success', message: 'ComfyUI is reachable and ready.' })
-      return 'ComfyUI connection successful'
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      ctx.ui.notify({ level: 'error', message })
-      return message
-    }
-  }))
+export function registerImageGenerationTools(ctx: InternalExtensionContext): void {
+  registerTool(
+    ctx,
+    GENERATE_TOOL,
+    'Generate an image locally using Jan’s bundled native image-generation engine. No ComfyUI, Python, browser, or external application is required. Use when the user asks to create, draw, paint, render, illustrate, or generate an image. A model must be downloaded into Jan first. Provide a detailed prompt and optional negative_prompt, width, height, steps, cfg_scale, seed, or model_file.',
+    {
+      prompt: { type: 'string', description: 'Detailed visual prompt.' },
+      negative_prompt: { type: 'string', description: 'Optional content to avoid.' },
+      width: { type: 'integer', minimum: 256, maximum: 1024, description: 'Output width; default 512.' },
+      height: { type: 'integer', minimum: 256, maximum: 1024, description: 'Output height; default 512.' },
+      steps: { type: 'integer', minimum: 1, maximum: 60, description: 'Sampling steps; default 24.' },
+      cfg_scale: { type: 'number', minimum: 1, maximum: 20, description: 'Guidance scale; default 7.' },
+      seed: { type: 'integer', minimum: -1, description: 'Random seed; -1 selects a random seed.' },
+      model_file: { type: 'string', description: 'Optional exact model filename already installed in Jan.' },
+    },
+    ['prompt'],
+    (args) => generateWithJan(ctx, args)
+  )
+
+  registerTool(
+    ctx,
+    LIST_TOOL,
+    'List locally installed image-generation models in Jan and check whether Jan’s bundled image engine is available.',
+    {},
+    [],
+    () => listModels()
+  )
+
+  registerTool(
+    ctx,
+    DOWNLOAD_TOOL,
+    'Download the recommended Stable Diffusion 1.5 FP16 starter image model into Jan’s own model folder. Call only when the user explicitly asks to install or download an image model. Available model_id: sd15-fp16.',
+    {
+      model_id: { type: 'string', enum: ['sd15-fp16'], description: 'Starter model identifier: sd15-fp16.' },
+    },
+    ['model_id'],
+    (args) => downloadModel(args)
+  )
+
+  registerTool(
+    ctx,
+    STATUS_TOOL,
+    'Check whether Jan’s built-in native image-generation engine is installed and show its model/output folders.',
+    {},
+    [],
+    () => imageEngineStatus()
+  )
 }
