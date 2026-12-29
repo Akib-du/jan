@@ -283,10 +283,9 @@ Current date: {{current_date}}`
    * to the image-generation tool while preserving user-authored instructions.
    */
   private async migrateComfyUIInstructions(): Promise<void> {
-    const instruction = [
-      'IMAGE GENERATION ROUTING:',
-      "When the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. Before generating, check installed models with list_jan_image_models. If no model is installed, ask the user before downloading the recommended starter model with download_jan_image_model. Do not claim success unless the tool returns an image.",
-    ].join('\n')
+    const instruction = `IMAGE GENERATION ROUTING:\n${this.defaultAssistant.instructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[1]}`
 
     const assistants = await this.readAssistantsFromDisk()
     const legacyDefaultInstructions = this.defaultAssistant.instructions.split(
