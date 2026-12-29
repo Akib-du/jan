@@ -55,13 +55,16 @@ function subscriptions() {
 function fakeContext() {
   const fs = memoryFs()
   const services = createServiceRegistry()
+  const tools = {
+    register: vi.fn(() => ({ dispose: vi.fn() })),
+  }
   const ctx = {
     extension: { id: 'jan.assistant', version: '1.0.2', displayName: 'A' },
     subscriptions: subscriptions(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    internal: { services, fs },
+    internal: { services, fs, tools },
   } as unknown as InternalExtensionContext
-  return { ctx, fs, services }
+  return { ctx, fs, services, tools }
 }
 
 async function activated() {
@@ -115,6 +118,13 @@ describe('activate', () => {
     expect(service).toBeDefined()
     ctx.subscriptions.dispose()
     expect(services.get(ServiceKeys.Assistants)).toBeUndefined()
+  })
+
+  it('registers the native document generator as a built-in chat tool', async () => {
+    const { tools } = await activated()
+    expect(tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'generate_document' })
+    )
   })
 
   it('creates the assistants dir when missing', async () => {
