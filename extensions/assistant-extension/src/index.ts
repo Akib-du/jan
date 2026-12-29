@@ -112,7 +112,7 @@ class Assistants implements AssistantService {
     }
 
     if (currentVersion < 4) {
-      this.log.info('Running migration v4: Enable ComfyUI image generation routing')
+      this.log.info('Running migration v4: Migrate legacy assistant image instructions')
       await this.migrateComfyUIInstructions()
       await this.saveMigrationVersion(4)
     }
@@ -280,7 +280,7 @@ Current date: {{current_date}}`
 
   /**
    * Migration v4: enable the default Jan assistant to route image requests
-   * to the built-in ComfyUI tool while preserving user-authored instructions.
+   * to the image-generation tool while preserving user-authored instructions.
    */
   private async migrateComfyUIInstructions(): Promise<void> {
     const instruction = [
@@ -307,9 +307,9 @@ Current date: {{current_date}}`
       ])
       try {
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
-        this.log.info('Enabled ComfyUI image routing for the default Jan assistant')
+        this.log.info('Enabled image generation routing for the default Jan assistant')
       } catch (error) {
-        this.log.error('Failed to migrate ComfyUI image routing:', error)
+        this.log.error('Failed to migrate image generation routing:', error)
       }
     }
   }
@@ -320,8 +320,11 @@ Current date: {{current_date}}`
    */
   private async migrateJanImageInstructions(): Promise<void> {
     const legacyInstructions = this.defaultAssistant.instructions
-      .replace('generate_image_with_jan', 'generate_image_with_comfyui')
-      .replace('Jan’s bundled native image-generation engine.', 'the configured ComfyUI image model.')
+      .replace('call generate_image_with_jan.', 'call the generate_image_with_comfyui tool.')
+      .replace(
+        "This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
+        'Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.'
+      )
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (assistant.instructions !== legacyInstructions) continue
