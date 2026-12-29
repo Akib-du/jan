@@ -122,7 +122,7 @@ async function listModels(): Promise<MCPToolCallResult> {
       'Jan image engine: ' + (status.available ? 'ready' : 'missing from this installation'),
       'Models folder: ' + String(status.modelsDirectory ?? 'unknown'),
       rows.length ? 'Installed image models:\n' + rows.join('\n') : 'No image models are installed yet.',
-      'To install the recommended starter model, use download_jan_image_model with model_id "sd15-fp16".',
+      'To install Stable Diffusion 1.5 use model_id "sd15-fp16"; to install the multi-file FLUX.1-schnell Q4_0 profile use model_id "flux1-schnell-q4_0". FLUX downloads several GB of weights and text encoders.',
     ].join('\n\n')
     return { error: '', content: [{ type: 'text', text: message }] }
   } catch (error) {
@@ -134,8 +134,8 @@ async function listModels(): Promise<MCPToolCallResult> {
 async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
   const args = asObject(input)
   const modelId = typeof args?.model_id === 'string' ? args.model_id : ''
-  if (modelId !== 'sd15-fp16') {
-    const message = 'The available starter model_id is "sd15-fp16".'
+  if (modelId !== 'sd15-fp16' && modelId !== 'flux1-schnell-q4_0') {
+    const message = 'Available model IDs: "sd15-fp16" and "flux1-schnell-q4_0".'
     return { error: message, content: [{ type: 'text', text: message }] }
   }
   try {
@@ -229,9 +229,9 @@ export function registerImageGenerationTools(ctx: InternalExtensionContext): voi
   registerTool(
     ctx,
     DOWNLOAD_TOOL,
-    'Download the recommended Stable Diffusion 1.5 FP16 starter image model into Jan’s own model folder. Call only when the user explicitly asks to install or download an image model. Available model_id: sd15-fp16.',
+    'Download an image model into Jan’s own model folder. Call only when the user explicitly asks to install or download an image model. Available model IDs: sd15-fp16 (Stable Diffusion 1.5 FP16) and flux1-schnell-q4_0 (FLUX.1-schnell Q4_0 with FP8 T5 encoder; multi-file download).',
     {
-      model_id: { type: 'string', enum: ['sd15-fp16'], description: 'Starter model identifier: sd15-fp16.' },
+      model_id: { type: 'string', enum: ['sd15-fp16', 'flux1-schnell-q4_0'], description: 'Model identifier: sd15-fp16 or flux1-schnell-q4_0.' },
     },
     ['model_id'],
     (args) => downloadModel(args)
