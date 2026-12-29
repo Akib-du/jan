@@ -24,9 +24,7 @@
             "placeholder": "v1-5-pruned-emaonly-fp16.safetensors"
           }
         }
-      ],
-      "commands": [],
-      "menus": {}
+      ]
     }
   },
   "author": "Jan <service@jan.ai>",
