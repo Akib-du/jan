@@ -82,7 +82,12 @@ fn secrets_file_path() -> PathBuf {
 
 /// Derive a stable 32-byte key from a per-machine id and a versioned app salt.
 fn derive_cipher() -> Result<Aes256Gcm, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let machine_id = machine_uid::get().unwrap_or_else(|_| "jan-fallback-machine".to_string());
+    // Android stores provider secrets in the app-private data directory. Use a
+    // stable app-scoped fallback because machine-uid has no Android backend.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let machine_id = "jan-mobile-private-storage".to_string();
     let mut hasher = Sha256::new();
     hasher.update(b"jan-provider-secrets-v1");
     hasher.update(machine_id.as_bytes());
