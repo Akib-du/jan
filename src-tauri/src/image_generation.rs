@@ -21,6 +21,17 @@ use crate::core::app::commands::get_jan_data_folder_path;
 const SD15_FP16_ID: &str = "sd15-fp16";
 const SD15_FP16_FILENAME: &str = "v1-5-pruned-emaonly-fp16.safetensors";
 const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
+const FLUX_SCHNELL_ID: &str = "flux1-schnell-q4_0";
+const FLUX_DIFFUSION: &str = "flux1-schnell-Q4_0.gguf";
+const FLUX_VAE: &str = "ae.safetensors";
+const FLUX_CLIP: &str = "clip_l.safetensors";
+const FLUX_T5: &str = "t5xxl_fp8_e4m3fn.safetensors";
+const FLUX_COMPONENTS: [(&str, &str); 4] = [
+    (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_0.gguf"),
+    (FLUX_VAE, "https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/ae.safetensors"),
+    (FLUX_CLIP, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors"),
+    (FLUX_T5, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors"),
+];
 const MAX_PROMPT_LENGTH: usize = 12_000;
 const MAX_NEGATIVE_PROMPT_LENGTH: usize = 4_000;
 
@@ -198,14 +209,90 @@ pub fn list_image_models<R: Runtime>(
     Ok(models)
 }
 
+async fn download_model_component<R: Runtime>(
+    app: &AppHandle<R>,
+    client: &reqwest::Client,
+    directory: &Path,
+    filename: &str,
+    url: &str,
+    model_id: &str,
+) -> Result<(), String> {
+    let destination = directory.join(filename);
+    if let Ok(metadata) = tokio::fs::metadata(&destination).await {
+        if metadata.is_file() && metadata.len() > 1_000_000 {
+            return Ok(());
+        }
+    }
+    let partial = directory.join(format!("{filename}.part"));
+    let _ = tokio::fs::remove_file(&partial).await;
+    let response = client.get(url).send().await
+        .map_err(|e| format!("Could not download {filename}: {e}"))?
+        .error_for_status().map_err(|e| format!("Model host rejected {filename}: {e}"))?;
+    let host = response.url().host_str().unwrap_or_default();
+    if response.url().scheme() != "https" ||
+        !(host == "huggingface.co" || host.ends_with(".huggingface.co") ||
+          host == "hf.co" || host.ends_with(".hf.co") ||
+          host == "xethub.hf.co" || host.ends_with(".xethub.hf.co")) {
+        return Err(format!("Model download redirected to untrusted host: {host}"));
+    }
+    let total = response.content_length().unwrap_or(0);
+    let mut stream = response.bytes_stream();
+    let mut file = tokio::fs::File::create(&partial).await
+        .map_err(|e| format!("Could not create {filename}: {e}"))?;
+    let mut downloaded = 0u64;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("Download interrupted for {filename}: {e}"))?;
+        file.write_all(&chunk).await.map_err(|e| format!("Could not write {filename}: {e}"))?;
+        downloaded += chunk.len() as u64;
+        let _ = app.emit("image-model-download-progress", serde_json::json!({
+            "modelId": model_id, "filename": filename, "downloadedBytes": downloaded,
+            "totalBytes": total,
+            "percentage": if total > 0 { (downloaded as f64 / total as f64 * 100.0).min(100.0) } else { 0.0 }
+        }));
+    }
+    file.flush().await.map_err(|e| format!("Could not flush {filename}: {e}"))?;
+    drop(file);
+    let actual = tokio::fs::metadata(&partial).await
+        .map_err(|e| format!("Could not verify {filename}: {e}"))?.len();
+    if actual < 1_000_000 || (total > 0 && actual != total) {
+        let _ = tokio::fs::remove_file(&partial).await;
+        return Err(format!("Downloaded component {filename} is incomplete ({actual} bytes)."));
+    }
+    tokio::fs::rename(&partial, &destination).await
+        .map_err(|e| format!("Could not install {filename}: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn download_image_model<R: Runtime>(
     app_handle: AppHandle<R>,
     model_id: String,
 ) -> Result<ImageModelInfo, String> {
+    if model_id == FLUX_SCHNELL_ID {
+        let directory = image_models_dir(&app_handle);
+        tokio::fs::create_dir_all(&directory).await
+            .map_err(|e| format!("Could not create image-model directory: {e}"))?;
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("Jan-Desktop/", env!("CARGO_PKG_VERSION")))
+            .redirect(reqwest::redirect::Policy::limited(10))
+            .build().map_err(|e| format!("Could not initialize model downloader: {e}"))?;
+        for (filename, url) in FLUX_COMPONENTS {
+            download_model_component(&app_handle, &client, &directory, filename, url, model_id).await?;
+        }
+        let path = directory.join(FLUX_DIFFUSION);
+        let size = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
+        return Ok(ImageModelInfo {
+            id: FLUX_SCHNELL_ID.into(),
+            name: "FLUX.1-schnell Q4_0 (16 GB RAM profile)".into(),
+            filename: FLUX_DIFFUSION.into(),
+            size_bytes: size,
+            installed: true,
+            format: "GGUF + FP8 encoders".into(),
+        });
+    }
     if model_id != SD15_FP16_ID {
         return Err(format!(
-            "Unknown image model '{model_id}'. The built-in catalog currently offers '{SD15_FP16_ID}'."
+            "Unknown image model '{model_id}'. Available model IDs: '{SD15_FP16_ID}', '{FLUX_SCHNELL_ID}'."
         ));
     }
 
@@ -426,11 +513,38 @@ pub async fn generate_image<R: Runtime>(
         });
 
         let mut command = Command::new(&executable);
-        command
-            .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
-            .arg("-m")
-            .arg(&model_path)
-            .arg("-p")
+        let is_flux = selected_filename.to_ascii_lowercase().contains("flux1-schnell");
+        if is_flux {
+            let vae = models_directory.join(FLUX_VAE);
+            let clip = models_directory.join(FLUX_CLIP);
+            let t5 = models_directory.join(FLUX_T5);
+            for component in [&vae, &clip, &t5] {
+                if !component.is_file() {
+                    return Err(format!("FLUX model component is missing: {}. Install FLUX.1-schnell from Jan's model manager.", component.display()));
+                }
+            }
+            command
+                .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
+                .arg("--diffusion-model").arg(&model_path)
+                .arg("--vae").arg(&vae)
+                .arg("--clip_l").arg(&clip)
+                .arg("--t5xxl").arg(&t5)
+                .arg("--clip-on-cpu")
+                .arg("--sampling-method").arg("euler")
+                .arg("--cfg-scale").arg("1.0")
+                .arg("--steps").arg(steps.min(4).to_string())
+                .arg("-p").arg(&prompt)
+                .arg("-W").arg(width.to_string())
+                .arg("-H").arg(height.to_string())
+                .arg("--rng").arg("cpu")
+                .arg("-s").arg(seed)
+                .arg("-o").arg(&generated_path);
+        } else {
+            command
+                .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
+                .arg("-m")
+                .arg(&model_path)
+                .arg("-p")
             .arg(&prompt)
             .arg("-n")
             .arg(&negative_prompt)
@@ -448,6 +562,7 @@ pub async fn generate_image<R: Runtime>(
             .arg(seed)
             .arg("-o")
             .arg(&generated_path);
+        }
 
         if let Some(device) = vulkan_device {
             command.arg("--backend").arg(format!("diffusion={device}"));
