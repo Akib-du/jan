@@ -121,6 +121,7 @@ jobs:
           export CXX_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang++"
           export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
           export RANLIB_aarch64_linux_android="$TOOLCHAIN/llvm-ranlib"
+          bash src-tauri/build-utils/fetch-engine-source.sh
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" >> "$GITHUB_ENV"
           echo "CC_aarch64_linux_android=$CC_aarch64_linux_android" >> "$GITHUB_ENV"
           echo "CXX_aarch64_linux_android=$CXX_aarch64_linux_android" >> "$GITHUB_ENV"
