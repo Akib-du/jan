@@ -43,7 +43,11 @@ describe('host built-ins', () => {
     expect(ragBuiltin?.dependsOn).toEqual(['jan.vector-db'])
   })
 
-  it('runs no host built-in on mobile', () => {
-    expect(getHostBuiltins({ mobile: true })).toEqual([])
+  it('activates the chat, download and llama.cpp built-ins on mobile', () => {
+    expect(getHostBuiltins({ mobile: true }).map((b) => b.manifest.id)).toEqual([
+      'jan.assistant',
+      'jan.download',
+      'jan.llamacpp',
+    ])
   })
 })
