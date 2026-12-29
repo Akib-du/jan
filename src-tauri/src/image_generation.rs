@@ -187,7 +187,7 @@ pub fn list_image_models<R: Runtime>(
             Some(name) => name.to_owned(),
             None => continue,
         };
-        if filename == SD15_FP16_FILENAME {
+        if filename == SD15_FP16_FILENAME || matches!(filename.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5) {
             continue;
         }
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
@@ -205,6 +205,19 @@ pub fn list_image_models<R: Runtime>(
         });
     }
 
+    let flux_files_present = [FLUX_DIFFUSION, FLUX_VAE, FLUX_CLIP, FLUX_T5]
+        .iter().all(|name| directory.join(name).is_file());
+    if flux_files_present {
+        let size_bytes = fs::metadata(directory.join(FLUX_DIFFUSION)).map(|m| m.len()).unwrap_or(0);
+        models.push(ImageModelInfo {
+            id: FLUX_SCHNELL_ID.into(),
+            name: "FLUX.1-schnell Q4_0 (FP8 text encoder)".into(),
+            filename: FLUX_DIFFUSION.into(),
+            size_bytes,
+            installed: true,
+            format: "GGUF + FP8 encoders".into(),
+        });
+    }
     models.sort_by_key(|model| model.name.to_lowercase());
     Ok(models)
 }
@@ -444,6 +457,7 @@ pub async fn generate_image<R: Runtime>(
                 .map(|entry| entry.path())
                 .filter(|path| path.is_file() && allowed_model_extension(path))
                 .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(str::to_owned))
+                .filter(|name| !matches!(name.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5))
                 .collect::<Vec<_>>();
             installed.sort();
             installed.into_iter().next().ok_or_else(|| {
