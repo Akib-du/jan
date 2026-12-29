@@ -59,6 +59,7 @@ desktop = [
     "extensions",
     "hardware",
     "tauri-app",
+    "dep:rfd",
 ]
 # Everything that makes this crate a Tauri application: the framework, its
 # plugins, and the native GUI helpers (file dialogs, GTK, D-Bus). The headless
@@ -82,7 +83,6 @@ tauri-app = [
     "dep:tauri-plugin-single-instance",
     "dep:tauri-plugin-dialog",
     "dep:fix-path-env",
-    "dep:rfd",
     "dep:gtk",
     "dep:zbus",
     "tauri-plugin-vector-db/tauri",
