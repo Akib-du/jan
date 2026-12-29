@@ -245,17 +245,13 @@ Current date: {{current_date}}`
       return
     }
 
-    // Migration v3 must compare against the historical v3 prompt, not the
-    // v4 ComfyUI routing instructions appended to today's default assistant.
-    const legacyDefaultInstructions =
-      this.defaultAssistant.instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
-    const expectedOldInstructions = `${V2_IDENTITY_LINE}\n\n${legacyDefaultInstructions}`
+    const expectedOldInstructions = `${V2_IDENTITY_LINE}\n\n${this.defaultAssistant.instructions}`
     const assistants = await this.getAssistants()
 
     for (const assistant of assistants) {
       if (assistant.instructions !== expectedOldInstructions) continue
 
-      assistant.instructions = legacyDefaultInstructions
+      assistant.instructions = this.defaultAssistant.instructions
 
       const assistantPath = await joinPath([
         'file://assistants',
