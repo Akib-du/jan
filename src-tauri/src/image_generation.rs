@@ -194,7 +194,7 @@ pub fn list_image_models<R: Runtime>(
         });
     }
 
-    models.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    models.sort_by_key(|model| model.name.to_lowercase());
     Ok(models)
 }
 
@@ -316,6 +316,7 @@ pub async fn download_image_model<R: Runtime>(
     catalog_model(&app_handle)
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn generate_image<R: Runtime>(
     app_handle: AppHandle<R>,
