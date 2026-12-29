@@ -118,8 +118,14 @@ jobs:
           echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
           hash -r
           clang --version
-          clang_major="$(clang --version | sed -n '1s/.*version \\([0-9][0-9]*\\).*/\\1/p')"
-          if [ -z "$clang_major" ] || [ "$clang_major" -lt 22 ]; then
+          clang_major="$(clang --version | head -n 1 | cut -d' ' -f3 | cut -d. -f1)"
+          case "$clang_major" in
+            ''|*[!0-9]*)
+              echo "error: could not parse Clang version" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$clang_major" -lt 22 ]; then
             echo "error: Windows engine build requires Clang 22+, found: ${clang_major:-unknown}" >&2
             exit 1
           fi
