@@ -21,7 +21,7 @@
             "type": "input",
             "inputType": "text",
             "default": "",
-            "placeholder": "flux1-schnell-Q4_0.gguf"
+            "placeholder": "flux1-schnell-Q2_K.gguf"
           }
         }
       ]
