@@ -6,6 +6,7 @@ import {
   type InternalExtensionContext,
 } from '@janhq/core'
 import { registerImageGenerationTools } from './comfyui'
+import { registerDocumentGenerationTool } from './document_generation'
 
 const V2_IDENTITY_LINE =
   'You are Jan, a helpful AI assistant who assists users with their requests. Jan is trained by Menlo Research (https://www.menlo.ai).'
@@ -18,6 +19,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
   const assistants = new Assistants(ctx)
   await assistants.prepare()
   registerImageGenerationTools(ctx)
+  registerDocumentGenerationTool(ctx)
   ctx.subscriptions.add(
     ctx.internal.services.provide(ServiceKeys.Assistants, assistants)
   )
@@ -25,7 +27,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 5
+  private readonly CURRENT_MIGRATION_VERSION = 6
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -121,6 +123,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v5: Enable Jan native image generation routing')
       await this.migrateJanImageInstructions()
       await this.saveMigrationVersion(5)
+    }
+
+    if (currentVersion < 6) {
+      this.log.info('Running migration v6: Enable Jan native document generation routing')
+      await this.migrateJanDocumentInstructions()
+      await this.saveMigrationVersion(6)
     }
 
     this.log.info(
@@ -343,6 +351,29 @@ Current date: {{current_date}}`
     }
   }
 
+  /** Adds native document generation only to the untouched stock assistant prompt. */
+  private async migrateJanDocumentInstructions(): Promise<void> {
+    const stockInstructions = this.defaultAssistant.instructions.split(
+      '\\n\\nDOCUMENT GENERATION ROUTING:'
+    )[0]
+    const documentRouting = this.defaultAssistant.instructions.split(
+      '\\n\\nDOCUMENT GENERATION ROUTING:'
+    )[1]?.trimStart()
+    if (!documentRouting) return
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (assistant.instructions !== stockInstructions) continue
+      assistant.instructions = stockInstructions + '\\n\\nDOCUMENT GENERATION ROUTING:\\n' + documentRouting
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        this.log.info('Enabled Jan native document generation routing')
+      } catch (error) {
+        this.log.error('Failed to migrate Jan document generation routing:', error)
+      }
+    }
+  }
+
   /**
    * Reads only the assistants persisted on disk. May be empty; callers that
    * need a guaranteed assistant use getAssistants (which falls back to the
@@ -427,8 +458,8 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.`,
-    tools: [
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. Never claim a file was created unless the tool returns a successful saved path.`,
+    instructions: this.defaultAssistant.instructions,\n    tools: [
       {
         type: 'retrieval',
         enabled: false,
