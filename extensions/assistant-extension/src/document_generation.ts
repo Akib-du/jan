@@ -185,35 +185,73 @@ function pptx(title: string, content: string): string {
 
 function pdf(title: string, content: string): string {
   const clean = (value: string) => {
-    if (/[^\x09\x0A\x0D\x20-\x7E]/.test(value)) throw new Error('PDF currently supports Latin/English text only. Use DOCX for Bangla or other Unicode text; Unicode PDF font support is being added.')
-    return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
+    if (/[^\\x09\\x0A\\x0D\\x20-\\x7E]/.test(value)) throw new Error('This PDF renderer currently supports English/Latin text. For Bengali, choose DOCX; Jan formats it with a Bengali-capable font fallback.')
+    return value.replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)')
   }
-  const lines = [title, '', ...content.replace(/\r/g, '').split('\n')].flatMap(line => {
-    if (!line) return ['']
-    const text = line.replace(/^#{1,3}\s*/, '').replace(/^[-*]\s*/, '- ')
-    const chunks: string[] = []
-    for (let i = 0; i < text.length; i += 88) chunks.push(text.slice(i, i + 88))
-    return chunks
-  })
-  const pages: string[][] = []
-  for (let i = 0; i < lines.length; i += 48) pages.push(lines.slice(i, i + 48))
+  type Line = { text: string; kind: 'heading' | 'body' | 'bullet' | 'blank' }
+  const lines: Line[] = []
+  for (const raw of content.replace(/\\r/g, '').split('\\n')) {
+    if (!raw.trim()) { lines.push({ text: '', kind: 'blank' }); continue }
+    const heading = /^(#{1,3})\\s+(.+)/.exec(raw)
+    if (heading) { lines.push({ text: heading[2], kind: 'heading' }); continue }
+    const bullet = /^[-*]\\s+(.+)/.exec(raw)
+    const numbered = /^(\\d+[.)])\\s+(.+)/.exec(raw)
+    const text = bullet ? '•  ' + bullet[1] : numbered ? numbered[1] + '  ' + numbered[2] : raw
+    const kind = bullet || numbered ? 'bullet' : 'body'
+    for (let i = 0; i < text.length; i += 88) lines.push({ text: text.slice(i, i + 88), kind })
+  }
+  const pages: Line[][] = []
+  let page: Line[] = []
+  let used = 0
+  for (const line of lines) {
+    const height = line.kind === 'heading' ? 28 : line.kind === 'blank' ? 9 : 19
+    if (used + height > 600 && page.length) { pages.push(page); page = []; used = 0 }
+    page.push(line); used += height
+  }
+  if (page.length || pages.length === 0) pages.push(page)
   const objects: string[] = []
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>'
-  objects[2] = `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`
+  objects[2] = `<< /Type /Pages /Kids [${pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`
   objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
-  pages.forEach((page, i) => {
-    const stream = ['BT', '/F1 10 Tf', '50 790 Td', ...page.map((line, index) => index === 0 ? `(${clean(line)}) Tj` : `0 -15 Td (${clean(line)}) Tj`), 'ET'].join('\n')
-    const contentId = 5 + i * 2
-    objects[4 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R >>`
-    objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`
+  objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+  pages.forEach((pageLines, i) => {
+    const commands = [
+      'q 0.09 0.20 0.30 rg 0 720 595 122 re f Q',
+      'q 0.06 0.55 0.55 rg 0 714 595 6 re f Q',
+      'BT /F2 22 Tf 1 1 1 rg 48 790 Td (' + clean(title.slice(0, 70)) + ') Tj ET',
+      'BT /F1 8 Tf 0.86 0.91 0.94 rg 50 758 Td (JAN  /  ACADEMIC DOCUMENT) Tj ET',
+    ]
+    let y = 680
+    for (const line of pageLines) {
+      if (line.kind === 'blank') { y -= 9; continue }
+      if (line.kind === 'heading') {
+        y -= 8
+        commands.push('q 0.06 0.42 0.45 rg 48 ' + (y - 5) + ' 3 17 re f Q')
+        commands.push('BT /F2 13 Tf 0.09 0.20 0.30 rg 60 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
+        y -= 20
+      } else if (line.kind === 'bullet') {
+        commands.push('BT /F1 9 Tf 0.06 0.42 0.45 rg 62 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
+        y -= 17
+      } else {
+        commands.push('BT /F1 9 Tf 0.18 0.23 0.28 rg 52 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
+        y -= 17
+      }
+    }
+    commands.push('q 0.83 0.88 0.90 RG 0.7 w 48 42 m 547 42 l S Q')
+    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 48 27 Td (JAN  •  DOCUMENT GENERATOR) Tj ET')
+    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 520 27 Td (' + (i + 1) + ' / ' + pages.length + ') Tj ET')
+    const stream = commands.join('\\n')
+    const contentId = 6 + i * 2
+    objects[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
+    objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\\nstream\\n${stream}\\nendstream`
   })
-  let output = '%PDF-1.4\n'
+  let output = '%PDF-1.4\\n'
   const offsets = [0]
-  for (let i = 1; i < objects.length; i++) { offsets[i] = new TextEncoder().encode(output).length; output += `${i} 0 obj\n${objects[i]}\nendobj\n` }
+  for (let i = 1; i < objects.length; i++) { offsets[i] = new TextEncoder().encode(output).length; output += `${i} 0 obj\\n${objects[i]}\\nendobj\\n` }
   const xref = new TextEncoder().encode(output).length
-  output += `xref\n0 ${objects.length}\n0000000000 65535 f \n`
-  for (let i = 1; i < objects.length; i++) output += String(offsets[i]).padStart(10, '0') + ' 00000 n \n'
-  output += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
+  output += `xref\\n0 ${objects.length}\\n0000000000 65535 f \\n`
+  for (let i = 1; i < objects.length; i++) output += String(offsets[i]).padStart(10, '0') + ' 00000 n \\n'
+  output += `trailer\\n<< /Size ${objects.length} /Root 1 0 R >>\\nstartxref\\n${xref}\\n%%EOF`
   return base64(new TextEncoder().encode(output))
 }
 
