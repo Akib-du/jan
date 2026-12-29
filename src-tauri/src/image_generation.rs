@@ -21,14 +21,14 @@ use crate::core::app::commands::get_jan_data_folder_path;
 const SD15_FP16_ID: &str = "sd15-fp16";
 const SD15_FP16_FILENAME: &str = "v1-5-pruned-emaonly-fp16.safetensors";
 const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
-const FLUX_SCHNELL_ID: &str = "flux1-schnell-q4_0";
-const FLUX_DIFFUSION: &str = "flux1-schnell-Q4_0.gguf";
+const FLUX_SCHNELL_ID: &str = "flux1-schnell-q2_k";
+const FLUX_DIFFUSION: &str = "flux1-schnell-Q2_K.gguf";
 const FLUX_VAE: &str = "ae.safetensors";
 const FLUX_CLIP: &str = "clip_l.safetensors";
 const FLUX_T5: &str = "t5xxl_fp8_e4m3fn.safetensors";
 const FLUX_COMPONENTS: [(&str, &str); 4] = [
-    (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_0.gguf"),
-    (FLUX_VAE, "https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/ae.safetensors"),
+    (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q2_K.gguf"),
+    (FLUX_VAE, "https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors"),
     (FLUX_CLIP, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors"),
     (FLUX_T5, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors"),
 ];
@@ -211,7 +211,7 @@ pub fn list_image_models<R: Runtime>(
         let size_bytes = fs::metadata(directory.join(FLUX_DIFFUSION)).map(|m| m.len()).unwrap_or(0);
         models.push(ImageModelInfo {
             id: FLUX_SCHNELL_ID.into(),
-            name: "FLUX.1-schnell Q4_0 (FP8 text encoder)".into(),
+            name: "FLUX.1-schnell Q2_K (FP8 text encoder)".into(),
             filename: FLUX_DIFFUSION.into(),
             size_bytes,
             installed: true,
@@ -296,7 +296,7 @@ pub async fn download_image_model<R: Runtime>(
         let size = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
         return Ok(ImageModelInfo {
             id: FLUX_SCHNELL_ID.into(),
-            name: "FLUX.1-schnell Q4_0 (16 GB RAM profile)".into(),
+            name: "FLUX.1-schnell Q2_K (16 GB RAM profile)".into(),
             filename: FLUX_DIFFUSION.into(),
             size_bytes: size,
             installed: true,
