@@ -13,6 +13,13 @@ const STATUS_TOOL = 'get_jan_image_engine_status'
 const MAX_PROMPT_LENGTH = 12000
 
 type JsonObject = Record<string, unknown>
+type ToolProperty = {
+  type: 'string' | 'integer' | 'number'
+  description?: string
+  minimum?: number
+  maximum?: number
+  enum?: string[]
+}
 
 interface GenerateArgs {
   prompt: string
@@ -69,10 +76,12 @@ async function generateWithJan(
   }
 
   try {
+    const configuredModel = await ctx.settings.get('image_default_model')
+    const modelFile = args.model_file || (typeof configuredModel === 'string' ? configuredModel.trim() : '')
     const path = await invoke<string>('generate_image', {
       prompt: args.prompt,
       negativePrompt: args.negative_prompt ?? '',
-      modelFile: args.model_file,
+      modelFile: modelFile || undefined,
       width: args.width,
       height: args.height,
       steps: args.steps,
@@ -172,7 +181,7 @@ function registerTool(
   ctx: InternalExtensionContext,
   name: string,
   description: string,
-  properties: JsonObject,
+  properties: Record<string, ToolProperty>,
   required: string[],
   call: (args: unknown) => Promise<MCPToolCallResult>
 ): void {
