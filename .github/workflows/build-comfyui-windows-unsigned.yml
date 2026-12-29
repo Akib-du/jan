@@ -15,6 +15,8 @@ on:
       - 'src-tauri/plugins/tauri-plugin-llamacpp/build.rs'
       - 'src-tauri/build-utils/**'
       - 'src-tauri/tauri.windows.conf.json'
+      - 'src-tauri/src/image_generation.rs'
+      - 'src-tauri/src/lib.rs'
       - 'src-tauri/tauri.bundle.windows.nsis.template'
       - 'core/**'
       - 'packages/**'
@@ -186,6 +188,63 @@ jobs:
         env:
           JAN_ENGINE_REQUIRE_SIGNING: "0"
         run: make build-engine
+
+      - name: Build bundled image-generation engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:RUNNER_TEMP 'stable-diffusion.cpp'
+          $build = Join-Path $source 'build-jan'
+          $destination = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\image-engine\bin'
+          git clone --filter=blob:none https://github.com/leejet/stable-diffusion.cpp.git $source
+          if ($LASTEXITCODE -ne 0) { throw 'Could not clone stable-diffusion.cpp' }
+          git -C $source checkout 400a53052b71177602590abfb33f8a39829d7d0a
+          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout pinned stable-diffusion.cpp revision' }
+          git -C $source submodule update --init --recursive
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch stable-diffusion.cpp submodules' }
+
+          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
+          $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio C++ tools not found for image engine' }
+          & (Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the Visual Studio compiler environment' }
+
+          $cmakeArgs = @(
+            '-S', $source,
+            '-B', $build,
+            '-G', 'Ninja',
+            '-DCMAKE_C_COMPILER=cl.exe',
+            '-DCMAKE_CXX_COMPILER=cl.exe',
+            '-DCMAKE_BUILD_TYPE=Release',
+            '-DCMAKE_CXX_FLAGS=/bigobj',
+            '-DSD_VULKAN=ON',
+            '-DSD_BUILD_SHARED_LIBS=ON',
+            '-DGGML_NATIVE=OFF',
+            '-DSD_BUILD_SHARED_GGML_LIB=ON',
+            '-DGGML_BACKEND_DL=ON',
+            '-DGGML_CPU_ALL_VARIANTS=ON',
+            '-DSD_OPENSSL=ON',
+            '-DSD_BUILD_BORINGSSL=ON'
+          )
+          cmake @cmakeArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Image engine CMake configure failed' }
+
+          cmake --build $build --config Release --target sd-cli --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'Image engine compilation failed' }
+
+          $cli = Get-ChildItem -Path $build -Filter 'sd-cli.exe' -Recurse -File | Select-Object -First 1
+          if (-not $cli) { throw 'The image engine build did not produce sd-cli.exe' }
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          $binDir = $cli.Directory.FullName
+          $dlls = Get-ChildItem -Path $binDir -Filter '*.dll' -File
+          foreach ($dll in $dlls) { Copy-Item -LiteralPath $dll.FullName -Destination $destination -Force }
+          Copy-Item -LiteralPath $cli.FullName -Destination (Join-Path $destination 'sd-cli.exe') -Force
+          if (-not (Test-Path (Join-Path $destination 'sd-cli.exe'))) { throw 'Missing sd-cli.exe after staging' }
+          & (Join-Path $destination 'sd-cli.exe') --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled image engine smoke test failed' }
+          Write-Host 'Bundled stable-diffusion.cpp image engine is ready.'
+          Get-ChildItem $destination | Format-Table Name, Length
 
       - name: Build Jan desktop app and installers
         shell: bash
