@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('6')
+    expect(files.get(VERSION_FILE)).toBe('7')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -296,9 +296,20 @@ describe('migrations', () => {
     expect(readAssistant('legacy').instructions).not.toContain('generate_image_with_comfyui')
   })
 
+  it('upgrades stock image routing to mandatory local-only tool calls', async () => {
+    const defaults = await defaultAssistant()
+    seedAssistant('image-routing', { id: 'image-routing', instructions: defaults.instructions })
+    await activated()
+    const migrated = readAssistant('image-routing').instructions
+    expect(migrated).toContain('HARD RULE — IMAGE CREATION:')
+    expect(migrated).toContain('MUST call generate_image_with_jan')
+    expect(migrated).toContain('Do NOT use web search')
+    expect(migrated).toContain('DOCUMENT GENERATION ROUTING:')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '6')
+    files.set(VERSION_FILE, '7')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
