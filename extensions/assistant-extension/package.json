@@ -10,7 +10,57 @@
     "publisher": "Jan",
     "apiVersion": "^1.0.0",
     "main": "dist/index.js",
-    "permissions": []
+    "permissions": [],
+    "contributes": {
+      "settings": [
+        {
+          "key": "comfyui_base_url",
+          "title": "ComfyUI Server URL",
+          "description": "Local ComfyUI server address. Only localhost/127.0.0.1 is accepted for security.",
+          "control": {
+            "type": "input",
+            "inputType": "url",
+            "default": "http://127.0.0.1:8188",
+            "placeholder": "http://127.0.0.1:8188"
+          }
+        },
+        {
+          "key": "comfyui_default_model",
+          "title": "Default Image Checkpoint",
+          "description": "Optional checkpoint filename inside ComfyUI/models/checkpoints. Leave blank to use the first installed checkpoint.",
+          "control": {
+            "type": "input",
+            "inputType": "text",
+            "default": "",
+            "placeholder": "model.safetensors"
+          }
+        },
+        {
+          "key": "comfyui_api_workflow",
+          "title": "Custom ComfyUI API Workflow",
+          "description": "Optional ComfyUI API-format workflow JSON. Use {{prompt}}, {{negative_prompt}}, {{seed}}, {{width}}, {{height}}, {{steps}}, and {{model}} placeholders in node inputs. Supports custom FLUX/SDXL graphs.",
+          "control": {
+            "type": "textarea",
+            "rows": 8,
+            "default": ""
+          }
+        }
+      ],
+      "commands": [
+        {
+          "id": "comfyui.testConnection",
+          "title": "Test ComfyUI Connection",
+          "category": "ComfyUI"
+        }
+      ],
+      "menus": {
+        "commandPalette": [
+          {
+            "command": "comfyui.testConnection"
+          }
+        ]
+      }
+    }
   },
   "author": "Jan <service@jan.ai>",
   "license": "Apache-2.0",
