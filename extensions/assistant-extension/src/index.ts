@@ -283,9 +283,10 @@ Current date: {{current_date}}`
    * to the image-generation tool while preserving user-authored instructions.
    */
   private async migrateComfyUIInstructions(): Promise<void> {
-    const instruction = `IMAGE GENERATION ROUTING:\n${this.defaultAssistant.instructions.split(
+    const instructionBody = this.defaultAssistant.instructions.split(
       '\n\nIMAGE GENERATION ROUTING:'
-    )[1]}`
+    )[1]?.trimStart() ?? ''
+    const instruction = `IMAGE GENERATION ROUTING:\n${instructionBody}`
 
     const assistants = await this.readAssistantsFromDisk()
     const legacyDefaultInstructions = this.defaultAssistant.instructions.split(
