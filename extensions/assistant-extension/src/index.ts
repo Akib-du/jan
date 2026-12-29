@@ -5,7 +5,7 @@ import {
   type AssistantService,
   type InternalExtensionContext,
 } from '@janhq/core'
-import { registerComfyUITools } from './comfyui'
+import { registerImageGenerationTools } from './comfyui'
 
 const V2_IDENTITY_LINE =
   'You are Jan, a helpful AI assistant who assists users with their requests. Jan is trained by Menlo Research (https://www.menlo.ai).'
@@ -17,7 +17,7 @@ const V2_IDENTITY_LINE =
 export async function activate(ctx: InternalExtensionContext): Promise<void> {
   const assistants = new Assistants(ctx)
   await assistants.prepare()
-  registerComfyUITools(ctx)
+  registerImageGenerationTools(ctx)
   ctx.subscriptions.add(
     ctx.internal.services.provide(ServiceKeys.Assistants, assistants)
   )
@@ -25,7 +25,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 4
+  private readonly CURRENT_MIGRATION_VERSION = 5
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -115,6 +115,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v4: Enable ComfyUI image generation routing')
       await this.migrateComfyUIInstructions()
       await this.saveMigrationVersion(4)
+    }
+
+    if (currentVersion < 5) {
+      this.log.info('Running migration v5: Enable Jan native image generation routing')
+      await this.migrateJanImageInstructions()
+      await this.saveMigrationVersion(5)
     }
 
     this.log.info(
@@ -279,7 +285,7 @@ Current date: {{current_date}}`
   private async migrateComfyUIInstructions(): Promise<void> {
     const instruction = [
       'IMAGE GENERATION ROUTING:',
-      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
+      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model. Do not claim success unless the tool returns an image.',
     ].join('\n')
 
     const assistants = await this.readAssistantsFromDisk()
@@ -304,6 +310,27 @@ Current date: {{current_date}}`
         this.log.info('Enabled ComfyUI image routing for the default Jan assistant')
       } catch (error) {
         this.log.error('Failed to migrate ComfyUI image routing:', error)
+      }
+    }
+  }
+
+  /**
+   * Migration v5: replace the stock ComfyUI handoff with Jan's bundled image engine.
+   * Customized assistant instructions are left untouched.
+   */
+  private async migrateJanImageInstructions(): Promise<void> {
+    const legacyInstructions = this.defaultAssistant.instructions
+      .replace('generate_image_with_jan', 'generate_image_with_comfyui')
+      .replace('Jan’s bundled native image-generation engine.', 'the configured ComfyUI image model.')
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (assistant.instructions !== legacyInstructions) continue
+      assistant.instructions = this.defaultAssistant.instructions
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      } catch (error) {
+        this.log.error('Failed to migrate Jan image generation instructions:', error)
       }
     }
   }
@@ -392,7 +419,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.`,
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.`,
     tools: [
       {
         type: 'retrieval',
