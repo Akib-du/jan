@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('4')
+    expect(files.get(VERSION_FILE)).toBe('5')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -140,7 +140,7 @@ describe('activate', () => {
     expect(seeded.name).toBe('Jan')
     expect(seeded.avatar).toBe('\u{1F44B}')
     expect(seeded.parameters).toEqual(DEFAULT_PARAMETERS)
-    expect(seeded.instructions).toContain('generate_image_with_comfyui')
+    expect(seeded.instructions).toContain('generate_image_with_jan')
   })
 
   it('registers the ComfyUI image tool and connection-test command', async () => {
@@ -152,10 +152,9 @@ describe('activate', () => {
         call: expect.any(Function),
       })
     )
-    expect(ctx.commands.registerCommand).toHaveBeenCalledWith(
-      'comfyui.testConnection',
-      expect.any(Function)
-    )
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_jan_image_models' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_image_model' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_image_engine_status' }))
   })
 
   it('does not overwrite an existing persisted assistant', async () => {
