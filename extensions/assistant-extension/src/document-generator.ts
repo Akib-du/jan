@@ -267,7 +267,7 @@ function safeFilename(value: string, format: DocumentFormat): string {
 function fail(text: string): MCPToolCallResult { return { error: text, content: [{ type: 'text', text }] } }
 function ok(text: string): MCPToolCallResult { return { error: '', content: [{ type: 'text', text }] } }
 
-export function registerDocumentGenerator(ctx: InternalExtensionContext) {
+export function registerDocumentGenerator(ctx: InternalExtensionContext): { dispose(): void } {
   const tool: MCPTool = {
     name: TOOL_NAME,
     server: RAG_INTERNAL_SERVER,
