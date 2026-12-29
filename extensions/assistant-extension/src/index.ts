@@ -245,13 +245,17 @@ Current date: {{current_date}}`
       return
     }
 
-    const expectedOldInstructions = `${V2_IDENTITY_LINE}\n\n${this.defaultAssistant.instructions}`
+    const defaultInstructions = this.defaultAssistant.instructions
+    const legacyDefaultInstructions = defaultInstructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[0]
+    const expectedOldInstructions = `${V2_IDENTITY_LINE}\n\n${legacyDefaultInstructions}`
     const assistants = await this.getAssistants()
 
     for (const assistant of assistants) {
       if (assistant.instructions !== expectedOldInstructions) continue
 
-      assistant.instructions = this.defaultAssistant.instructions
+      assistant.instructions = legacyDefaultInstructions
 
       const assistantPath = await joinPath([
         'file://assistants',
@@ -279,9 +283,17 @@ Current date: {{current_date}}`
     ].join('\n')
 
     const assistants = await this.readAssistantsFromDisk()
+    const legacyDefaultInstructions = this.defaultAssistant.instructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[0]
     for (const assistant of assistants) {
-      if (assistant.id !== 'jan' || assistant.instructions?.includes('generate_image_with_comfyui')) continue
-      assistant.instructions = `${assistant.instructions ?? ''}\n\n${instruction}`
+      // Upgrade only profiles that still match Jan's stock prompt. Custom
+      // user instructions are deliberately left unchanged.
+      if (
+        assistant.instructions !== legacyDefaultInstructions ||
+        assistant.instructions.includes('generate_image_with_comfyui')
+      ) continue
+      assistant.instructions = `${assistant.instructions}\n\n${instruction}`
       const assistantPath = await joinPath([
         'file://assistants',
         assistant.id,
