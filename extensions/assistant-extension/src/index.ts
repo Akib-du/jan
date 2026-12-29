@@ -5,6 +5,7 @@ import {
   type AssistantService,
   type InternalExtensionContext,
 } from '@janhq/core'
+import { registerComfyUITools } from './comfyui'
 
 const V2_IDENTITY_LINE =
   'You are Jan, a helpful AI assistant who assists users with their requests. Jan is trained by Menlo Research (https://www.menlo.ai).'
@@ -16,6 +17,7 @@ const V2_IDENTITY_LINE =
 export async function activate(ctx: InternalExtensionContext): Promise<void> {
   const assistants = new Assistants(ctx)
   await assistants.prepare()
+  registerComfyUITools(ctx)
   ctx.subscriptions.add(
     ctx.internal.services.provide(ServiceKeys.Assistants, assistants)
   )
@@ -23,7 +25,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 3
+  private readonly CURRENT_MIGRATION_VERSION = 4
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -107,6 +109,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v3: Strip identity preamble from default assistant')
       await this.migrateStripIdentityPreamble()
       await this.saveMigrationVersion(3)
+    }
+
+    if (currentVersion < 4) {
+      this.log.info('Running migration v4: Enable ComfyUI image generation routing')
+      await this.migrateComfyUIInstructions()
+      await this.saveMigrationVersion(4)
     }
 
     this.log.info(
@@ -261,6 +269,34 @@ Current date: {{current_date}}`
   }
 
   /**
+   * Migration v4: enable the default Jan assistant to route image requests
+   * to the built-in ComfyUI tool while preserving user-authored instructions.
+   */
+  private async migrateComfyUIInstructions(): Promise<void> {
+    const instruction = [
+      'IMAGE GENERATION ROUTING:',
+      'When the user asks you to create, draw, paint, render, illustrate, or transform an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
+    ].join('\\n')
+
+    const assistants = await this.getAssistants()
+    for (const assistant of assistants) {
+      if (assistant.id !== 'jan' || assistant.instructions?.includes('generate_image_with_comfyui')) continue
+      assistant.instructions = `${assistant.instructions ?? ''}\\n\\n${instruction}`
+      const assistantPath = await joinPath([
+        'file://assistants',
+        assistant.id,
+        'assistant.json',
+      ])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        this.log.info('Enabled ComfyUI image routing for the default Jan assistant')
+      } catch (error) {
+        this.log.error('Failed to migrate ComfyUI image routing:', error)
+      }
+    }
+  }
+
+  /**
    * Reads only the assistants persisted on disk. May be empty; callers that
    * need a guaranteed assistant use getAssistants (which falls back to the
    * default), while prepare uses this to decide whether to seed the default.
@@ -344,7 +380,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}`,
+IMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or transform an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.\n\nCurrent date: {{current_date}}`,
     tools: [
       {
         type: 'retrieval',
