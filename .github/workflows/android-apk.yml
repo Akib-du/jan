@@ -70,10 +70,18 @@ jobs:
       - name: Install JavaScript dependencies
         run: yarn install --immutable
 
-      - name: Build Jan workspace packages and Tauri plugin APIs
+      - name: Build Jan core and native plugin APIs
         run: |
           yarn build:core
           yarn build:tauri:plugin:api
+
+      - name: Build mobile-required Jan extensions
+        run: |
+          yarn workspace @janhq/assistant-extension build
+          yarn workspace @janhq/download-extension build
+          yarn workspace @janhq/llamacpp-extension build
+          yarn workspace @janhq/vector-db-extension build
+          yarn workspace @janhq/rag-extension build
 
       - name: Remove stale generated Android project
         run: rm -rf src-tauri/gen/android
