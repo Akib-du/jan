@@ -143,11 +143,11 @@ describe('activate', () => {
     expect(seeded.instructions).toContain('generate_image_with_jan')
   })
 
-  it('registers the ComfyUI image tool and connection-test command', async () => {
+  it('registers Jan-native image generation and model-management tools', async () => {
     const { ctx } = await activated()
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(
       expect.objectContaining({
-        name: 'generate_image_with_comfyui',
+        name: 'generate_image_with_jan',
         definition: expect.any(Function),
         call: expect.any(Function),
       })
