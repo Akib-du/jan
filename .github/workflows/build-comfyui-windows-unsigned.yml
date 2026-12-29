@@ -11,6 +11,8 @@ on:
       - 'web-app/src/routes/threads/$threadId.tsx'
       - 'web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts'
       - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/plugins/tauri-plugin-llamacpp/build.rs'
+      - 'src-tauri/build-utils/**'
       - 'src-tauri/tauri.windows.conf.json'
       - 'src-tauri/tauri.bundle.windows.nsis.template'
       - 'core/**'
