@@ -27,7 +27,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 6
+  private readonly CURRENT_MIGRATION_VERSION = 7
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -129,6 +129,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v6: Enable Jan native document generation routing')
       await this.migrateJanDocumentInstructions()
       await this.saveMigrationVersion(6)
+    }
+
+    if (currentVersion < 7) {
+      this.log.info('Running migration v7: Enforce local-only image generation tool routing')
+      await this.migrateStrictImageRouting()
+      await this.saveMigrationVersion(7)
     }
 
     this.log.info(
@@ -348,6 +354,38 @@ Current date: {{current_date}}`
       } catch (error) {
         this.log.error('Failed to migrate Jan image generation instructions:', error)
       }
+    }
+  }
+
+  /** Replaces only Jan's managed image-routing section; user prompt text remains intact. */
+  private async migrateStrictImageRouting(): Promise<void> {
+    const marker = '\\n\\nIMAGE GENERATION ROUTING:\\n'
+    const strictRouting = [
+      'IMAGE GENERATION ROUTING:',
+      'HARD RULE — IMAGE CREATION:',
+      'If the user asks to create, draw, paint, render, illustrate, or generate an image (including phrases such as “create an image”, “make a picture”, “generate this”, or “draw”), you MUST call generate_image_with_jan. This is a mandatory tool action, not a suggestion.',
+      'Do NOT use web search, browser search, retrieval, websites, image search, or text-only descriptions for an image-creation request. Never recommend an external image generator.',
+      'Do NOT answer with prompts, instructions, examples, or a list of websites instead of calling the image tool.',
+      'First call list_jan_image_models. If the native engine is unavailable or no compatible model is installed, clearly report that Jan cannot generate yet and explain the exact missing engine/model. Do not silently fall back to web or text.',
+      'If a model is installed, call generate_image_with_jan immediately with a detailed prompt inferred from the user request and sensible defaults. Do not ask for confirmation when the model is already installed.',
+      'If no model is installed, tell the user which model is recommended and ask permission to download it; after approval call download_jan_image_model, then generate.',
+      'Return the generated image from the tool result. Never claim success unless the tool returns an actual saved image path.'
+    ].join('\\n')
+    try {
+      const assistants = await this.readAssistantsFromDisk()
+      for (const assistant of assistants) {
+        const start = assistant.instructions.indexOf(marker)
+        if (start < 0) continue
+        const end = assistant.instructions.indexOf('\\n\\nDOCUMENT GENERATION ROUTING:', start + marker.length)
+        if (end < 0) continue
+        assistant.instructions =
+          assistant.instructions.slice(0, start) +
+          '\\n\\n' + strictRouting +
+          assistant.instructions.slice(end)
+        await this.writeAssistantToDisk(assistant)
+      }
+    } catch (error) {
+      this.log.error('Failed to enforce local-only image generation routing:', error)
     }
   }
 
