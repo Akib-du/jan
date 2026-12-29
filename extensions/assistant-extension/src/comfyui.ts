@@ -220,7 +220,7 @@ export function registerImageGenerationTools(ctx: InternalExtensionContext): voi
   registerTool(
     ctx,
     LIST_TOOL,
-    'List locally installed image-generation models in Jan and check whether Jan’s bundled image engine is available.',
+    'List Jan’s curated image-model catalogue, including downloadable and installed models, plus locally imported files. Also check whether Jan’s bundled image engine is available.',
     {},
     [],
     () => listModels()
