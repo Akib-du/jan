@@ -264,9 +264,12 @@ describe('migrations', () => {
 
   it('v3 strips the identity preamble when instructions match the verbatim v2 default', async () => {
     const { instructions } = await defaultAssistant()
+    const legacyInstructions = instructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[0]
     seedAssistant('c', {
       id: 'c',
-      instructions: `${IDENTITY_LINE}\n\n${instructions}`,
+      instructions: `${IDENTITY_LINE}\n\n${legacyInstructions}`,
     })
     await activated()
     expect(readAssistant('c').instructions).toBe(instructions)
