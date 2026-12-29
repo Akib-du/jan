@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 const h = vi.hoisted(() => ({
   disabled: [] as string[],
   extensionTools: [] as unknown[],
+  ragTools: [] as unknown[],
 }))
 
 vi.mock('@/hooks/useAppState', () => ({
@@ -27,7 +28,7 @@ vi.mock('@/hooks/useServiceHub', () => ({
     getState: () => ({
       serviceHub: {
         mcp: () => ({ getTools: async () => [] }),
-        rag: () => ({ getTools: async () => [] }),
+        rag: () => ({ getTools: async () => h.ragTools }),
       },
     }),
   },
@@ -96,6 +97,7 @@ const extensionModel = (capabilities?: ModelCapability[]) =>
 describe('extension tools in the chat transport', () => {
   beforeEach(() => {
     h.disabled = []
+    h.ragTools = []
     h.extensionTools = [
       {
         wireName: 'x_acme_one__echo',
@@ -114,6 +116,29 @@ describe('extension tools in the chat transport', () => {
     const tools = transport.getTools()
     expect(Object.keys(tools)).toEqual(['x_acme_one__echo'])
     expect(tools.x_acme_one__echo.description).toBe('Echo the input')
+  })
+
+  it('offers the ComfyUI image tool even when no documents are attached', async () => {
+    h.ragTools = [
+      {
+        name: 'generate_image_with_comfyui',
+        description: 'Generate an image with ComfyUI',
+        inputSchema: {
+          type: 'object',
+          properties: { prompt: { type: 'string' } },
+          required: ['prompt'],
+        },
+        server: 'rag-internal',
+      },
+    ]
+    const transport = new CustomChatTransport('', 'thread-1')
+    await transport.refreshTools()
+    expect(Object.keys(transport.getTools())).toContain(
+      'generate_image_with_comfyui'
+    )
+    expect(
+      transport.getTools().generate_image_with_comfyui.description
+    ).toBe('Generate an image with ComfyUI')
   })
 
   it('offers tools to an extension provider model that declares them', async () => {
