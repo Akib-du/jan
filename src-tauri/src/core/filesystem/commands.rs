@@ -1,11 +1,15 @@
 // WARNING: These APIs will be deprecated soon due to removing FS API access from frontend.
 // It's added to ensure the legacy implementation from frontend still functions before removal.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use super::asset_scope::allow_picked_file;
-use super::grants::{record_picks, DENIED_PREFIX};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use super::grants::record_picks;
+use super::grants::DENIED_PREFIX;
 use super::helpers::{
     resolve_app_path_within_jan_data_folder, resolve_app_read_path, resolve_path,
 };
 use super::models::{DialogOpenOptions, FileStat};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use rfd::AsyncFileDialog;
 use std::fs;
 use std::path::PathBuf;
@@ -270,9 +274,8 @@ pub(crate) fn unpack_archive(
     Ok(())
 }
 
-// rfd native file dialog. Picked files (not folders) are granted to the asset
-// protocol, whose static scope is empty: the chat pickers read them back
-// through `convertFileSrc`.
+// Desktop uses rfd dialogs and grants selected local paths to the asset protocol.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
 pub async fn open_dialog<R: Runtime>(
     app_handle: tauri::AppHandle<R>,
@@ -281,20 +284,16 @@ pub async fn open_dialog<R: Runtime>(
     let mut dialog = AsyncFileDialog::new();
 
     if let Some(opts) = options {
-        // Set default path
         if let Some(path) = opts.default_path {
             dialog = dialog.set_directory(&path);
         }
-
-        // Set filters
         if let Some(filters) = opts.filters {
             for filter in filters {
-                let extensions: Vec<&str> = filter.extensions.iter().map(|s| s.as_str()).collect();
+                let extensions: Vec<&str> =
+                    filter.extensions.iter().map(|s| s.as_str()).collect();
                 dialog = dialog.add_filter(&filter.name, &extensions);
             }
         }
-
-        // Handle directory vs file selection
         if opts.directory == Some(true) {
             let result = dialog.pick_folder().await;
             return Ok(result.map(|folder| {
@@ -302,12 +301,11 @@ pub async fn open_dialog<R: Runtime>(
                 serde_json::Value::String(folder.path().to_string_lossy().to_string())
             }));
         }
-
-        // Handle multiple file selection
         if opts.multiple == Some(true) {
             let result = dialog.pick_files().await;
             return Ok(result.map(|files| {
-                let picked: Vec<PathBuf> = files.iter().map(|f| f.path().to_path_buf()).collect();
+                let picked: Vec<PathBuf> =
+                    files.iter().map(|f| f.path().to_path_buf()).collect();
                 record_picks(&app_handle, &picked);
                 let paths: Vec<String> = picked
                     .iter()
@@ -321,7 +319,6 @@ pub async fn open_dialog<R: Runtime>(
         }
     }
 
-    // Default: single file selection
     let result = dialog.pick_file().await;
     Ok(result.map(|file| {
         record_picks(&app_handle, &[file.path().to_path_buf()]);
@@ -330,25 +327,126 @@ pub async fn open_dialog<R: Runtime>(
     }))
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[tauri::command]
 pub async fn save_dialog(options: Option<DialogOpenOptions>) -> Result<Option<String>, String> {
     let mut dialog = AsyncFileDialog::new();
-
     if let Some(opts) = options {
-        // Set default path
         if let Some(path) = opts.default_path {
             dialog = dialog.set_directory(&path);
         }
-
-        // Set filters
         if let Some(filters) = opts.filters {
             for filter in filters {
-                let extensions: Vec<&str> = filter.extensions.iter().map(|s| s.as_str()).collect();
+                let extensions: Vec<&str> =
+                    filter.extensions.iter().map(|s| s.as_str()).collect();
+                dialog = dialog.add_filter(&filter.name, &extensions);
+            }
+        }
+    }
+    let result = dialog.save_file().await;
+    Ok(result.map(|file| file.path().to_string_lossy().to_string()))
+}
+
+// Android/iOS use Tauri's native document picker. Mobile platforms return URIs
+// (Android content:// URIs) rather than regular filesystem paths.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn mobile_dialog_path_to_string(path: tauri_plugin_dialog::FilePath) -> String {
+    match path {
+        tauri_plugin_dialog::FilePath::Path(path) => path.to_string_lossy().into_owned(),
+        tauri_plugin_dialog::FilePath::Url(url) => url.to_string(),
+    }
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub async fn open_dialog<R: Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    options: Option<DialogOpenOptions>,
+) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let options = options.unwrap_or(DialogOpenOptions {
+        multiple: None,
+        directory: None,
+        default_path: None,
+        filters: None,
+    });
+    if options.directory == Some(true) {
+        return Err("Folder selection is not supported by the mobile file picker".to_string());
+    }
+
+    let mut dialog = app_handle.dialog().file();
+    if let Some(path) = options.default_path {
+        dialog = dialog.set_directory(path);
+    }
+    if let Some(filters) = options.filters {
+        for filter in filters {
+            let extensions: Vec<&str> =
+                filter.extensions.iter().map(|extension| extension.as_str()).collect();
+            dialog = dialog.add_filter(&filter.name, &extensions);
+        }
+    }
+
+    if options.multiple == Some(true) {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        dialog.pick_files(move |paths| {
+            let _ = sender.send(paths);
+        });
+        let paths = receiver
+            .await
+            .map_err(|_| "Mobile file picker was cancelled unexpectedly".to_string())?;
+        return Ok(paths.map(|paths| {
+            serde_json::Value::Array(
+                paths
+                    .into_iter()
+                    .map(|path| {
+                        serde_json::Value::String(mobile_dialog_path_to_string(path))
+                    })
+                    .collect(),
+            )
+        }));
+    }
+
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    dialog.pick_file(move |path| {
+        let _ = sender.send(path);
+    });
+    let path = receiver
+        .await
+        .map_err(|_| "Mobile file picker was cancelled unexpectedly".to_string())?;
+    Ok(path.map(|path| {
+        serde_json::Value::String(mobile_dialog_path_to_string(path))
+    }))
+}
+
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub async fn save_dialog<R: Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    options: Option<DialogOpenOptions>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let mut dialog = app_handle.dialog().file();
+    if let Some(opts) = options {
+        if let Some(path) = opts.default_path {
+            dialog = dialog.set_directory(path);
+        }
+        if let Some(filters) = opts.filters {
+            for filter in filters {
+                let extensions: Vec<&str> =
+                    filter.extensions.iter().map(|extension| extension.as_str()).collect();
                 dialog = dialog.add_filter(&filter.name, &extensions);
             }
         }
     }
 
-    let result = dialog.save_file().await;
-    Ok(result.map(|file| file.path().to_string_lossy().to_string()))
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    dialog.save_file(move |path| {
+        let _ = sender.send(path);
+    });
+    let path = receiver
+        .await
+        .map_err(|_| "Mobile save dialog was cancelled unexpectedly".to_string())?;
+    Ok(path.map(mobile_dialog_path_to_string))
 }
