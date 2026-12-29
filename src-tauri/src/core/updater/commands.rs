@@ -34,14 +34,20 @@ pub async fn check_for_app_updates(
         // Offering the version anyway would show the update dialog and then
         // fail the download, since tauri-plugin-updater picks the asset by
         // the same platform key and returns TargetNotFound.
-        let target = tauri_plugin_updater::target();
-        if !feed_serves_target(info.platforms.as_ref(), target.as_deref()) {
-            log::info!(
-                "No update for this platform: {} is not in the feed for {}",
-                target.as_deref().unwrap_or("unknown"),
-                info.version
-            );
-            return Ok(None);
+        // The official updater plugin is not linked into Android/iOS builds.
+        // Desktop still filters the feed using Tauri's exact platform target;
+        // mobile keeps the custom HMAC version check without that plugin API.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let target = tauri_plugin_updater::target();
+            if !feed_serves_target(info.platforms.as_ref(), target.as_deref()) {
+                log::info!(
+                    "No update for this platform: {} is not in the feed for {}",
+                    target.as_deref().unwrap_or("unknown"),
+                    info.version
+                );
+                return Ok(None);
+            }
         }
         if updater.is_update_available(&current_version, &info.version) {
             log::info!(
