@@ -8,6 +8,7 @@ on:
       - '.github/workflows/build-comfyui-windows-unsigned.yml'
       - 'extensions/assistant-extension/**'
       - 'web-app/src/lib/custom-chat-transport.ts'
+      - 'web-app/src/lib/extensions/builtins.ts'
       - 'web-app/src/routes/threads/$threadId.tsx'
       - 'web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts'
       - 'src-tauri/tauri.conf.json'
