@@ -79,7 +79,7 @@ pub async fn start_server<R: Runtime>(
     #[cfg(feature = "extensions")]
     tauri_plugin_extensions::set_local_api_port(&app_handle, Some(actual_port));
 
-    #[cfg(feature = "desktop")]
+    #[cfg(all(feature = "desktop", not(any(target_os = "android", target_os = "ios"))))]
     crate::core::setup::show_tray(&app_handle);
 
     Ok(actual_port)
@@ -99,7 +99,7 @@ pub async fn stop_server<R: Runtime>(
     #[cfg(feature = "extensions")]
     tauri_plugin_extensions::set_local_api_port(&app_handle, None);
 
-    #[cfg(feature = "desktop")]
+    #[cfg(all(feature = "desktop", not(any(target_os = "android", target_os = "ios"))))]
     crate::core::setup::remove_tray(&app_handle);
     #[cfg(not(feature = "desktop"))]
     let _ = app_handle;
