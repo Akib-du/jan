@@ -458,6 +458,13 @@ pub fn run() {
         .plugin(tauri_plugin_websearch::init())
         .plugin(tauri_plugin_agent_tools::init());
 
+    // Android/iOS document pickers are provided by Tauri's native dialog
+    // plugin. Desktop continues to use Jan's existing rfd implementation.
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        app_builder = app_builder.plugin(tauri_plugin_dialog::init());
+    }
+
     #[cfg(feature = "deep-link")]
     {
         app_builder = app_builder.plugin(tauri_plugin_deep_link::init());
