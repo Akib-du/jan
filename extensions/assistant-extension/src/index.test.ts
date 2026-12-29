@@ -110,10 +110,6 @@ async function defaultAssistant(): Promise<Assistant> {
   return seeded
 }
 
-function legacyDefaultInstructions(instructions: string): string {
-  return instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
-}
-
 beforeEach(() => {
   files = new Map()
   dirs = new Set()
@@ -249,7 +245,7 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('a')
-    expect(migrated.instructions).toBe(legacyDefaultInstructions(instructions))
+    expect(migrated.instructions).toBe(instructions)
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
