@@ -70,12 +70,14 @@ jobs:
       - name: Install JavaScript dependencies
         run: yarn install --immutable
 
+      - name: Remove stale generated Android project
+        run: rm -rf src-tauri/gen/android
+
       - name: Initialize Tauri Android project
         run: yarn tauri android init --ci --skip-targets-install
 
-      - name: Inspect generated Android package layout
+      - name: Verify generated Android package
         run: |
-          echo "NDK_HOME=$NDK_HOME"
           find src-tauri/gen/android/app/src/main -maxdepth 7 -type d -print | sort
           test -d src-tauri/gen/android/app/src/main/java/jan/ai/app
 
