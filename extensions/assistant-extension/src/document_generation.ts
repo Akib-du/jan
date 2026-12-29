@@ -27,7 +27,7 @@ function parseArgs(value: unknown): Args | undefined {
 }
 
 function safeName(value: string, ext: string): string {
-  const base = value.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 100) || 'Jan-document'
+  const base = value.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 100) || 'Jan-document'
   return base + '.' + ext
 }
 
