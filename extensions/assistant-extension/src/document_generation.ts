@@ -175,10 +175,11 @@ function pptx(title: string, content: string): string {
     const heading = (headingLine || lines.shift() || title).replace(/^#{1,3}\s*/, '').replace(/\*\*(.*?)\*\*/g, '$1')
     const body = lines.filter(line => line !== headingLine).map(line => {
       const isHeading = /^#{2,3}\s+/.test(line)
+      const isEmphasis = /^\*\*.+\*\*$/.test(line)
       const isBullet = /^[-*]\s+/.test(line)
       const isNumber = /^\d+[.)]\s+/.test(line)
-      const text = line.replace(/^#{1,3}\s+/, '').replace(/^[-*]\s+/, '').replace(/^\d+[.)]\s+/, '').replace(/\*\*(.*?)\*\*/g, '$1')
-      return { text: (isBullet ? '•  ' : isNumber ? '—  ' : '') + text, kind: isHeading ? 'heading' : isBullet || isNumber ? 'bullet' : 'body' }
+      const text = line.replace(/^#{1,3}\s+/, '').replace(/^[-*]\s+/, '').replace(/^\d+[.)]\s+/, '').replace(/^\*\*(.+)\*\*$/, '$1').replace(/\*\*(.*?)\*\*/g, '$1')
+      return { text: (isBullet ? '•  ' : isNumber ? '—  ' : '') + text, kind: isHeading || isEmphasis ? 'heading' : isBullet || isNumber ? 'bullet' : 'body' }
     })
     const shape = (id: number, name: string, y: number, h: number, text: string, size: number, color: string, bold: boolean) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xml(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="650000" y="${y}"/><a:ext cx="10900000" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t" lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:pPr algn="l" marL="0" indent="0"/><a:r><a:rPr lang="en-US" sz="${size}" b="${bold ? 1 : 0}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="Aptos"/><a:ea typeface="Nirmala UI"/><a:cs typeface="Nirmala UI"/></a:rPr><a:t xml:space="preserve">${xml(text)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`
     const titleShape = shape(2, 'Slide title', 360000, 820000, index === 0 ? title : heading, 3000, '17324D', true)
