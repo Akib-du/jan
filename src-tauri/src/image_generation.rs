@@ -171,12 +171,45 @@ pub fn list_image_models<R: Runtime>(
     fs::create_dir_all(&directory)
         .map_err(|e| format!("Could not create the image-model directory: {e}"))?;
 
+    // Only list models with a known download recipe and a tested file layout.
+    // The Hub deliberately does not advertise arbitrary SafeTensors files as
+    // compatible: architecture and companion-file requirements matter.
     let mut models = Vec::new();
-    let catalog = catalog_model(&app_handle)?;
-    if catalog.installed {
-        models.push(catalog);
+    let sd15_path = directory.join(SD15_FP16_FILENAME);
+    let sd15_metadata = fs::metadata(&sd15_path).ok();
+    models.push(ImageModelInfo {
+        id: SD15_FP16_ID.into(),
+        name: "Stable Diffusion 1.5 (FP16)".into(),
+        filename: SD15_FP16_FILENAME.into(),
+        size_bytes: sd15_metadata.as_ref().map(|m| m.len()).unwrap_or(0),
+        installed: sd15_metadata.map(|m| m.is_file()).unwrap_or(false),
+        format: "SafeTensors".into(),
+    });
+
+    let flux_shared_present = [FLUX_VAE, FLUX_CLIP, FLUX_T5]
+        .iter()
+        .all(|name| directory.join(name).is_file());
+    for (id, name, filename, format) in [
+        (FLUX_SCHNELL_ID, "FLUX.1-schnell Q2_K", FLUX_DIFFUSION, "GGUF + SafeTensors encoders"),
+        (FLUX_DEV_ID, "FLUX.1-dev Q2_K", FLUX_DEV_DIFFUSION, "GGUF + SafeTensors encoders"),
+    ] {
+        let model_path = directory.join(filename);
+        let metadata = fs::metadata(&model_path).ok();
+        let installed = metadata.as_ref().map(|m| m.is_file()).unwrap_or(false)
+            && flux_shared_present;
+        let size_bytes = metadata.as_ref().map(|m| m.len()).unwrap_or(0);
+        models.push(ImageModelInfo {
+            id: id.into(),
+            name: name.into(),
+            filename: filename.into(),
+            size_bytes,
+            installed,
+            format: format.into(),
+        });
     }
 
+    // Show locally imported models too, but keep them separate from the
+    // curated downloadable catalogue above.
     for entry in fs::read_dir(&directory)
         .map_err(|e| format!("Could not read image-model directory: {e}"))?
     {
@@ -189,7 +222,7 @@ pub fn list_image_models<R: Runtime>(
             Some(name) => name.to_owned(),
             None => continue,
         };
-        if filename == SD15_FP16_FILENAME || matches!(filename.as_str(), FLUX_VAE | FLUX_CLIP | FLUX_T5 | FLUX_DIFFUSION | FLUX_DEV_DIFFUSION) {
+        if matches!(filename.as_str(), SD15_FP16_FILENAME | FLUX_VAE | FLUX_CLIP | FLUX_T5 | FLUX_DIFFUSION | FLUX_DEV_DIFFUSION) {
             continue;
         }
         let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
@@ -199,32 +232,11 @@ pub fn list_image_models<R: Runtime>(
             filename,
             size_bytes,
             installed: true,
-            format: path
-                .extension()
-                .and_then(|value| value.to_str())
-                .unwrap_or("unknown")
-                .to_ascii_uppercase(),
+            format: path.extension().and_then(|value| value.to_str())
+                .unwrap_or("unknown").to_ascii_uppercase(),
         });
     }
 
-    let flux_shared_present = [FLUX_VAE, FLUX_CLIP, FLUX_T5]
-        .iter().all(|name| directory.join(name).is_file());
-    if flux_shared_present {
-        for (id, name, filename) in [
-            (FLUX_SCHNELL_ID, "FLUX.1-schnell Q2_K", FLUX_DIFFUSION),
-            (FLUX_DEV_ID, "FLUX.1-dev Q2_K", FLUX_DEV_DIFFUSION),
-        ] {
-            let model_path = directory.join(filename);
-            if model_path.is_file() {
-                let size_bytes = fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0);
-                models.push(ImageModelInfo {
-                    id: id.into(), name: format!("{name} (FP8 text encoder)"),
-                    filename: filename.into(), size_bytes, installed: true,
-                    format: "GGUF + FP8 encoders".into(),
-                });
-            }
-        }
-    }
     models.sort_by_key(|model| model.name.to_lowercase());
     Ok(models)
 }
