@@ -27,5 +27,5 @@ pub mod threads;
 // also used by the headless CLI's usage ping (`cli::telemetry`); only
 // `commands`/`session` are Tauri-specific and stay desktop-only, see
 // `updater::mod`.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(feature = "cli"))]
 pub mod updater;
