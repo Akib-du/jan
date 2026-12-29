@@ -47,6 +47,7 @@ export const HOST_BUILTINS: BuiltinExtension[] = [
       jan: assistant.jan,
     }),
     load: () => import('@janhq/assistant-extension'),
+    mobile: true,
   },
   {
     manifest: manifestOf({
@@ -55,6 +56,7 @@ export const HOST_BUILTINS: BuiltinExtension[] = [
       jan: download.jan,
     }),
     load: () => import('@janhq/download-extension'),
+    mobile: true,
   },
   {
     manifest: manifestOf({
@@ -65,6 +67,7 @@ export const HOST_BUILTINS: BuiltinExtension[] = [
     // No dependsOn download: the engines look the Downloads service up per
     // download, so a failed download built-in must not take inference down.
     load: () => import('@janhq/llamacpp-extension'),
+    mobile: true,
   },
   {
     manifest: manifestOf({
