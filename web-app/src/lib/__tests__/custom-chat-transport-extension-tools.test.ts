@@ -118,27 +118,30 @@ describe('extension tools in the chat transport', () => {
     expect(tools.x_acme_one__echo.description).toBe('Echo the input')
   })
 
-  it('offers the ComfyUI image tool even when no documents are attached', async () => {
-    h.ragTools = [
-      {
-        name: 'generate_image_with_comfyui',
-        description: 'Generate an image with ComfyUI',
-        inputSchema: {
-          type: 'object',
-          properties: { prompt: { type: 'string' } },
-          required: ['prompt'],
-        },
-        server: 'rag-internal',
-      },
+  it('offers Jan native image and document tools even when no documents are attached', async () => {
+    const nativeToolNames = [
+      'generate_image_with_jan',
+      'list_jan_image_models',
+      'download_jan_image_model',
+      'get_jan_image_engine_status',
+      'generate_document_with_jan',
     ]
+    h.ragTools = nativeToolNames.map((name) => ({
+      name,
+      description: 'Native tool: ' + name,
+      inputSchema: {
+        type: 'object',
+        properties: { prompt: { type: 'string' } },
+      },
+      server: 'rag-internal',
+    }))
     const transport = new CustomChatTransport('', 'thread-1')
     await transport.refreshTools()
-    expect(Object.keys(transport.getTools())).toContain(
-      'generate_image_with_comfyui'
-    )
-    expect(
-      transport.getTools().generate_image_with_comfyui.description
-    ).toBe('Generate an image with ComfyUI')
+    const tools = transport.getTools()
+    for (const name of nativeToolNames) {
+      expect(tools).toHaveProperty(name)
+      expect(tools[name].description).toBe('Native tool: ' + name)
+    }
   })
 
   it('offers tools to an extension provider model that declares them', async () => {
