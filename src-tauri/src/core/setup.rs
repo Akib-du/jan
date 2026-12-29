@@ -3,7 +3,7 @@ use std::{fs, sync::Arc, time::Duration};
 use std::path::PathBuf;
 use tauri::{App, AppHandle, Emitter, Listener, Manager, Runtime, WindowEvent, Wry};
 
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
@@ -367,17 +367,17 @@ pub fn setup_mcp<R: Runtime>(app: &App<R>) {
     });
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub const TRAY_ID: &str = "tray";
 
 /// Tray icon forced on for the whole app lifetime at compile time; otherwise it
 /// only exists while the Local API Server is running.
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn tray_always_visible() -> bool {
     option_env!("ENABLE_SYSTEM_TRAY_ICON").unwrap_or("false") == "true"
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn show_tray<R: Runtime>(app: &AppHandle<R>) {
     if app.tray_by_id(TRAY_ID).is_some() {
         return;
@@ -393,7 +393,7 @@ pub fn show_tray<R: Runtime>(app: &AppHandle<R>) {
     });
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn remove_tray<R: Runtime>(app: &AppHandle<R>) {
     let handle = app.clone();
     // Decided on the main thread, where creation also happens, so a removal
@@ -413,7 +413,7 @@ pub fn remove_tray<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Id of the macOS app menu's Quit item (see `setup_app_menu_quit`).
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 const APP_MENU_QUIT_ID: &str = "app-menu-quit";
 
 /// Replace the default macOS app menu's native Quit (Cmd+Q) with one that calls
@@ -421,7 +421,7 @@ const APP_MENU_QUIT_ID: &str = "app-menu-quit";
 /// so the web app never gets to save; `app.exit` goes through `ExitRequested`,
 /// which holds the exit for that save. Dock Quit and logout still terminate
 /// natively.
-#[cfg(all(feature = "desktop", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 pub fn setup_app_menu_quit<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     use tauri::menu::MenuItemKind;
     let menu = Menu::default(app)?;
@@ -446,14 +446,14 @@ pub fn setup_app_menu_quit<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> 
 
 /// A held lock means a start or stop is in flight, which counts as running:
 /// keeping the icon is the safe answer when the state cannot be read.
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn proxy_server_running<R: Runtime>(app: &AppHandle<R>) -> bool {
     app.try_state::<AppState>()
         .map(|s| s.server_handle.try_lock().map_or(true, |g| g.is_some()))
         .unwrap_or(false)
 }
 
-#[cfg(feature = "desktop")]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn setup_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
     let show_i = MenuItem::with_id(app, "open", "Open Jan", true, None::<&str>)?;
     let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
