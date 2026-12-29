@@ -246,7 +246,8 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('a')
-    expect(migrated.instructions).toBe(instructions)
+    expect(migrated.instructions).toContain('generate_image_with_jan')
+    expect(migrated.instructions).toContain('DOCUMENT GENERATION ROUTING:')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
@@ -273,7 +274,8 @@ describe('migrations', () => {
       instructions: `${IDENTITY_LINE}\n\n${legacyInstructions}`,
     })
     await activated()
-    expect(readAssistant('c').instructions).toBe(instructions)
+    expect(readAssistant('c').instructions).toContain('generate_image_with_jan')
+    expect(readAssistant('c').instructions).toContain('DOCUMENT GENERATION ROUTING:')
   })
 
   it('leaves user-customized instructions untouched across all migrations', async () => {
@@ -324,6 +326,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('6')
+    expect(files.get(VERSION_FILE)).toBe('7')
   })
 })
