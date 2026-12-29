@@ -259,7 +259,10 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('b')
-    expect(migrated.instructions).toBe(instructions)
+    const stockInstructionPrefix = instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
+    expect(migrated.instructions.startsWith(stockInstructionPrefix)).toBe(true)
+    expect(migrated.instructions).toContain('generate_image_with_jan')
+    expect(migrated.instructions).toContain('DOCUMENT GENERATION ROUTING:')
     expect(migrated.instructions).not.toContain('Menlo Research')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
