@@ -234,6 +234,36 @@ mod engine {
     /// link into a Rust `*-pc-windows-msvc` binary.
     const WINDOWS_GENERATOR: &str = "Ninja Multi-Config";
 
+    /// Cross-compiles both ggml and llama.cpp with the Android NDK. Cargo's
+    /// Rust target alone is not enough: without CMake's Android toolchain,
+    /// ggml silently configures against the Linux host and then fails at link.
+    fn android_toolchain(cmd: &mut Command) {
+        if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
+            return;
+        }
+        println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+        println!("cargo:rerun-if-env-changed=ANDROID_NDK_ROOT");
+        println!("cargo:rerun-if-env-changed=NDK_HOME");
+        let ndk = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "NDK_HOME"]
+            .into_iter()
+            .find_map(|key| env::var_os(key).map(PathBuf::from))
+            .unwrap_or_else(|| panic!(
+                "Android llama.cpp build requires ANDROID_NDK_HOME (or ANDROID_NDK_ROOT/NDK_HOME)"
+            ));
+        let toolchain = ndk.join("build/cmake/android.toolchain.cmake");
+        assert!(
+            toolchain.is_file(),
+            "Android NDK CMake toolchain was not found at {}",
+            toolchain.display()
+        );
+        let api = env::var("JAN_ANDROID_MIN_SDK").unwrap_or_else(|_| "24".to_string());
+        cmd.arg(format!("-DCMAKE_TOOLCHAIN_FILE={}", cmake_path(&toolchain)))
+            .arg("-DANDROID_ABI=arm64-v8a")
+            .arg(format!("-DANDROID_PLATFORM=android-{api}"))
+            .arg("-DANDROID_STL=c++_shared")
+            .arg("-DANDROID_ARM_NEON=TRUE");
+    }
+
     /// The cmake configuration. Named on every build and install step, not
     /// just at configure time: a multi-config generator (Visual Studio, which
     /// is cmake's default on Windows) ignores CMAKE_BUILD_TYPE entirely and
@@ -483,6 +513,7 @@ mod engine {
 
         let mut cfg = Command::new("cmake");
         windows_generator(&mut cfg, src);
+        android_toolchain(&mut cfg);
         cfg.arg("-S").arg(&wrapper).arg("-B").arg(&build);
         cfg.arg(format!(
             "-DJAN_GGML_SRC={}",
@@ -684,6 +715,7 @@ mod engine {
 
         let mut cfg = Command::new("cmake");
         windows_generator(&mut cfg, src);
+        android_toolchain(&mut cfg);
         cfg.arg("-S").arg(src).arg("-B").arg(&out);
         cfg.arg(format!(
             "-DCMAKE_PREFIX_PATH={}",
@@ -1179,6 +1211,14 @@ mod engine {
             // Windows has no rpath: the loader searches the .exe's own
             // directory first, which is where packaging puts the DLLs.
             "windows" => {}
+            "android" => {
+                // Android's C++ runtime is supplied by the NDK, not libstdc++.
+                // Package libc++_shared.so beside the worker and ggml modules.
+                for l in ["c++_shared", "m", "dl", "log"] {
+                    println!("cargo:rustc-link-lib=dylib={l}");
+                }
+                println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
+            }
             _ => {
                 for l in ["stdc++", "m", "pthread", "dl", "gomp"] {
                     println!("cargo:rustc-link-lib=dylib={l}");
