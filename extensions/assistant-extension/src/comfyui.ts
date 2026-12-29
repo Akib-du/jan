@@ -158,8 +158,8 @@ function applyWorkflowVariables(value: unknown, variables: Record<string, string
 
 function outputImageLinks(base: URL, outputs: JsonObject): string[] {
   const links: string[] = []
-  for (const node of Object.values(outputs)) {
-    const images = asObject(node)?.images
+  for (const key of Object.keys(outputs)) {
+    const images = asObject(outputs[key])?.images
     if (!Array.isArray(images)) continue
     for (const image of images) {
       const item = asObject(image)
