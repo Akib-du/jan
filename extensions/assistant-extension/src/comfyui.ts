@@ -11,7 +11,7 @@ const MAX_PROMPT_LENGTH = 12000
 const MAX_WORKFLOW_LENGTH = 1_000_000
 const DEFAULT_TIMEOUT_MS = 180_000
 
-type JsonObject = Record<string, any>
+type JsonObject = Record<string, unknown>
 
 interface GenerateArgs {
   prompt: string
@@ -77,7 +77,7 @@ async function requestJson(
   base: URL,
   path: string,
   init?: RequestInit
-): Promise<any> {
+): Promise<unknown> {
   const url = new URL(path.replace(/^\/+/, ''), base.href.replace(/\/$/, '') + '/')
   const response = await ctx.internal.loopbackFetch(url, init)
   const body = await response.text()
@@ -182,8 +182,8 @@ async function waitForImages(
 ): Promise<string[]> {
   const started = Date.now()
   while (Date.now() - started < DEFAULT_TIMEOUT_MS) {
-    const history = await requestJson(ctx, base, `history/${encodeURIComponent(promptId)}`)
-    const task = asObject(history)?.[promptId]
+    const history = asObject(await requestJson(ctx, base, `history/${encodeURIComponent(promptId)}`))
+    const task = asObject(history?.[promptId])
     if (task) {
       const status = asObject(task.status)
       if (status?.status_str === 'error' || status?.completed === false && status?.messages) {
@@ -239,26 +239,32 @@ async function generate(
         '{{model}}': selectedModel,
       }) as JsonObject
     } else {
-      const objectInfo = await requestJson(ctx, base, 'object_info/CheckpointLoaderSimple')
-      const choices = objectInfo?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0]
-      if (!Array.isArray(choices) || choices.length === 0) {
+      const objectInfo = asObject(await requestJson(ctx, base, 'object_info/CheckpointLoaderSimple'))
+      const nodeInfo = asObject(objectInfo?.CheckpointLoaderSimple)
+      const nodeInputs = asObject(nodeInfo?.input)
+      const requiredInputs = asObject(nodeInputs?.required)
+      const rawChoices = requiredInputs?.ckpt_name
+      const choices =
+        Array.isArray(rawChoices) && Array.isArray(rawChoices[0]) ? rawChoices[0] : []
+      const models = choices.filter((choice): choice is string => typeof choice === 'string')
+      if (models.length === 0) {
         throw new Error('No ComfyUI checkpoint is installed. Add an SD/SDXL checkpoint under ComfyUI/models/checkpoints, or configure an API-format workflow in Jan Settings > Extensions > Jan Assistant.')
       }
-      const model = selectedModel || String(choices[0])
-      if (!choices.includes(model)) {
-        throw new Error(`Checkpoint "${model}" was not found in ComfyUI. Available models: ${choices.slice(0, 12).join(', ')}`)
+      const model = selectedModel || models[0]
+      if (!models.includes(model)) {
+        throw new Error(`Checkpoint "${model}" was not found in ComfyUI. Available models: ${models.slice(0, 12).join(', ')}`)
       }
       workflow = defaultCheckpointWorkflow(args, model)
     }
 
-    const queued = await requestJson(ctx, base, 'prompt', {
+    const queued = asObject(await requestJson(ctx, base, 'prompt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: workflow }),
-    })
+    }))
     const promptId = typeof queued?.prompt_id === 'string' ? queued.prompt_id : ''
     if (!promptId) {
-      const detail = Array.isArray(queued?.nodes) ? JSON.stringify(queued.nodes) : JSON.stringify(queued?.error ?? queued)
+      const detail = JSON.stringify(queued?.node_errors ?? queued?.error ?? queued ?? {})
       throw new Error(`ComfyUI did not queue the workflow: ${detail.slice(0, 900)}`)
     }
 
