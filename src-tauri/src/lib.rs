@@ -631,7 +631,7 @@ pub fn run() {
                 log::warn!("Could not route Cmd+Q through the exit save: {e}");
             }
 
-            #[cfg(feature = "desktop")]
+            #[cfg(all(feature = "desktop", not(any(target_os = "android", target_os = "ios"))))]
             if setup::tray_always_visible() {
                 log::info!("Enabling system tray icon");
                 let _ = setup::setup_tray(app.handle());
