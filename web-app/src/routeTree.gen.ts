@@ -24,6 +24,7 @@ import { Route as SettingsLocalApiServerRouteImport } from './routes/settings/lo
 import { Route as SettingsInterfaceRouteImport } from './routes/settings/interface'
 import { Route as SettingsHttpsProxyRouteImport } from './routes/settings/https-proxy'
 import { Route as SettingsHardwareRouteImport } from './routes/settings/hardware'
+import { Route as SettingsImageModelsRouteImport } from './routes/settings/image-models'
 import { Route as SettingsGeneralRouteImport } from './routes/settings/general'
 import { Route as SettingsCoworkRouteImport } from './routes/settings/cowork'
 import { Route as SettingsClaudeCodeRouteImport } from './routes/settings/claude-code'
@@ -113,6 +114,11 @@ const SettingsHardwareRoute = SettingsHardwareRouteImport.update({
   path: '/settings/hardware',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsImageModelsRoute = SettingsImageModelsRouteImport.update({
+  id: '/settings/image-models',
+  path: '/settings/image-models',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsGeneralRoute = SettingsGeneralRouteImport.update({
   id: '/settings/general',
   path: '/settings/general',
@@ -196,6 +202,7 @@ export interface FileRoutesByFullPath {
   '/settings/cowork': typeof SettingsCoworkRoute
   '/settings/general': typeof SettingsGeneralRoute
   '/settings/hardware': typeof SettingsHardwareRoute
+  '/settings/image-models': typeof SettingsImageModelsRoute
   '/settings/https-proxy': typeof SettingsHttpsProxyRoute
   '/settings/interface': typeof SettingsInterfaceRoute
   '/settings/local-api-server': typeof SettingsLocalApiServerRoute
@@ -289,6 +296,7 @@ export interface FileRouteTypes {
     | '/settings/cowork'
     | '/settings/general'
     | '/settings/hardware'
+    | '/settings/image-models'
     | '/settings/https-proxy'
     | '/settings/interface'
     | '/settings/local-api-server'
@@ -503,6 +511,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsHardwareRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/image-models': {
+      id: '/settings/image-models'
+      path: '/settings/image-models'
+      fullPath: '/settings/image-models'
+      preLoaderRoute: typeof SettingsImageModelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/general': {
       id: '/settings/general'
       path: '/settings/general'
@@ -612,6 +627,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsCoworkRoute: SettingsCoworkRoute,
   SettingsGeneralRoute: SettingsGeneralRoute,
   SettingsHardwareRoute: SettingsHardwareRoute,
+  SettingsImageModelsRoute: SettingsImageModelsRoute,
   SettingsHttpsProxyRoute: SettingsHttpsProxyRoute,
   SettingsInterfaceRoute: SettingsInterfaceRoute,
   SettingsLocalApiServerRoute: SettingsLocalApiServerRoute,
