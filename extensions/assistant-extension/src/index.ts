@@ -319,19 +319,24 @@ Current date: {{current_date}}`
    * Customized assistant instructions are left untouched.
    */
   private async migrateJanImageInstructions(): Promise<void> {
-    const legacyInstructions = this.defaultAssistant.instructions
-      .replace('call generate_image_with_jan.', 'call the generate_image_with_comfyui tool.')
-      .replace(
-        "This uses Jan's bundled native image engine. Before the first generation, check installed models with list_jan_image_models. If none are installed, ask the user before downloading the recommended starter model with download_jan_image_model. Never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
-        'Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.'
-      )
+    const stockInstructions = this.defaultAssistant.instructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[0]
+    const legacyRouting = [
+      'IMAGE GENERATION ROUTING:',
+      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
+    ].join('\n')
+    const previousStockInstructions = stockInstructions + '\n\n' + legacyRouting
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
-      if (assistant.instructions !== legacyInstructions) continue
+      // Replace only the exact stock prompt from the previous ComfyUI build.
+      // Custom prompts and user-written image-routing rules remain untouched.
+      if (assistant.instructions !== previousStockInstructions) continue
       assistant.instructions = this.defaultAssistant.instructions
       const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
       try {
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        this.log.info('Migrated the stock ComfyUI assistant to Jan native image generation')
       } catch (error) {
         this.log.error('Failed to migrate Jan image generation instructions:', error)
       }
