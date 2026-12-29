@@ -22,6 +22,8 @@ const SD15_FP16_ID: &str = "sd15-fp16";
 const SD15_FP16_FILENAME: &str = "v1-5-pruned-emaonly-fp16.safetensors";
 const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
 const FLUX_SCHNELL_ID: &str = "flux1-schnell-q2_k";
+const FLUX_DEV_ID: &str = "flux1-dev-q2_k";
+const FLUX_DEV_DIFFUSION: &str = "flux1-dev-Q2_K.gguf";
 const FLUX_DIFFUSION: &str = "flux1-schnell-Q2_K.gguf";
 const FLUX_VAE: &str = "ae.safetensors";
 const FLUX_CLIP: &str = "clip_l.safetensors";
@@ -205,18 +207,23 @@ pub fn list_image_models<R: Runtime>(
         });
     }
 
-    let flux_files_present = [FLUX_DIFFUSION, FLUX_VAE, FLUX_CLIP, FLUX_T5]
+    let flux_shared_present = [FLUX_VAE, FLUX_CLIP, FLUX_T5]
         .iter().all(|name| directory.join(name).is_file());
-    if flux_files_present {
-        let size_bytes = fs::metadata(directory.join(FLUX_DIFFUSION)).map(|m| m.len()).unwrap_or(0);
-        models.push(ImageModelInfo {
-            id: FLUX_SCHNELL_ID.into(),
-            name: "FLUX.1-schnell Q2_K (FP8 text encoder)".into(),
-            filename: FLUX_DIFFUSION.into(),
-            size_bytes,
-            installed: true,
-            format: "GGUF + FP8 encoders".into(),
-        });
+    if flux_shared_present {
+        for (id, name, filename) in [
+            (FLUX_SCHNELL_ID, "FLUX.1-schnell Q2_K", FLUX_DIFFUSION),
+            (FLUX_DEV_ID, "FLUX.1-dev Q2_K", FLUX_DEV_DIFFUSION),
+        ] {
+            let model_path = directory.join(filename);
+            if model_path.is_file() {
+                let size_bytes = fs::metadata(&model_path).map(|m| m.len()).unwrap_or(0);
+                models.push(ImageModelInfo {
+                    id: id.into(), name: format!("{name} (FP8 text encoder)"),
+                    filename: filename.into(), size_bytes, installed: true,
+                    format: "GGUF + FP8 encoders".into(),
+                });
+            }
+        }
     }
     models.sort_by_key(|model| model.name.to_lowercase());
     Ok(models)
@@ -281,7 +288,7 @@ pub async fn download_image_model<R: Runtime>(
     app_handle: AppHandle<R>,
     model_id: String,
 ) -> Result<ImageModelInfo, String> {
-    if model_id == FLUX_SCHNELL_ID {
+    if model_id == FLUX_SCHNELL_ID || model_id == FLUX_DEV_ID {
         let directory = image_models_dir(&app_handle);
         tokio::fs::create_dir_all(&directory).await
             .map_err(|e| format!("Could not create image-model directory: {e}"))?;
@@ -289,15 +296,21 @@ pub async fn download_image_model<R: Runtime>(
             .user_agent(concat!("Jan-Desktop/", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::limited(10))
             .build().map_err(|e| format!("Could not initialize model downloader: {e}"))?;
-        for (filename, url) in FLUX_COMPONENTS {
+        let (diffusion_filename, diffusion_url, model_name) = if model_id == FLUX_DEV_ID {
+            (FLUX_DEV_DIFFUSION, "https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q2_K.gguf", "FLUX.1-dev Q2_K")
+        } else {
+            (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q2_K.gguf", "FLUX.1-schnell Q2_K")
+        };
+        download_model_component(&app_handle, &client, &directory, diffusion_filename, diffusion_url, model_id).await?;
+        for (filename, url) in FLUX_COMPONENTS.iter().skip(1) {
             download_model_component(&app_handle, &client, &directory, filename, url, model_id).await?;
         }
-        let path = directory.join(FLUX_DIFFUSION);
+        let path = directory.join(diffusion_filename);
         let size = tokio::fs::metadata(&path).await.map(|m| m.len()).unwrap_or(0);
         return Ok(ImageModelInfo {
-            id: FLUX_SCHNELL_ID.into(),
-            name: "FLUX.1-schnell Q2_K (16 GB RAM profile)".into(),
-            filename: FLUX_DIFFUSION.into(),
+            id: model_id.clone(),
+            name: model_name.into(),
+            filename: diffusion_filename.into(),
             size_bytes: size,
             installed: true,
             format: "GGUF + FP8 encoders".into(),
@@ -305,7 +318,7 @@ pub async fn download_image_model<R: Runtime>(
     }
     if model_id != SD15_FP16_ID {
         return Err(format!(
-            "Unknown image model '{model_id}'. Available model IDs: '{SD15_FP16_ID}', '{FLUX_SCHNELL_ID}'."
+            "Unknown image model '{model_id}'. Available model IDs: '{SD15_FP16_ID}', '{FLUX_SCHNELL_ID}', '{FLUX_DEV_ID}'."
         ));
     }
 
@@ -527,7 +540,7 @@ pub async fn generate_image<R: Runtime>(
         });
 
         let mut command = Command::new(&executable);
-        let is_flux = selected_filename.to_ascii_lowercase().contains("flux1-schnell");
+        let is_flux = selected_filename.to_ascii_lowercase().contains("flux1-");
         if is_flux {
             let vae = models_directory.join(FLUX_VAE);
             let clip = models_directory.join(FLUX_CLIP);
