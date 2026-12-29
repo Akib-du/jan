@@ -10,7 +10,6 @@ import * as XLSX from 'xlsx'
 import PptxGenJS from 'pptxgenjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 
-type Property = { type: 'string'; description?: string; enum?: string[] }
 type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string }
 
 function object(value: unknown): Record<string, unknown> | undefined {
@@ -33,10 +32,6 @@ function parseArgs(value: unknown): Args | undefined {
 function safeName(value: string, ext: string): string {
   const base = value.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 100) || 'Jan-document'
   return base + '.' + ext
-}
-
-function xmlSafe(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 async function createPdf(title: string, content: string): Promise<string> {
