@@ -35,6 +35,12 @@ function boundedInteger(value: unknown, fallback: number, min: number, max: numb
   return Math.max(min, Math.min(max, Math.round(n)))
 }
 
+function imageDimension(value: unknown): number {
+  const bounded = boundedInteger(value, 1024, 64, 2048)
+  // ComfyUI latent-image nodes generally require dimensions divisible by 8.
+  return Math.max(64, Math.min(2048, Math.round(bounded / 8) * 8))
+}
+
 function parseArgs(input: unknown): GenerateArgs | undefined {
   const args = asObject(input)
   if (!args || typeof args.prompt !== 'string') return undefined
@@ -47,8 +53,8 @@ function parseArgs(input: unknown): GenerateArgs | undefined {
   return {
     prompt,
     negative_prompt: typeof args.negative_prompt === 'string' ? args.negative_prompt : '',
-    width: boundedInteger(args.width, 1024, 64, 2048),
-    height: boundedInteger(args.height, 1024, 64, 2048),
+    width: imageDimension(args.width),
+    height: imageDimension(args.height),
     steps: boundedInteger(args.steps, 24, 1, 100),
     seed: boundedInteger(args.seed, Math.floor(Math.random() * 2 ** 31), 0, 2 ** 31 - 1),
     model: typeof args.model === 'string' ? args.model.trim() : undefined,
@@ -290,7 +296,7 @@ export function registerComfyUITools(ctx: InternalExtensionContext): void {
   const tool: MCPTool = {
     name: TOOL_NAME,
     description:
-      'Generate an image with the local ComfyUI image-generation backend. Call this tool whenever the user asks to create, draw, paint, render, illustrate, or generate an image, or asks to transform an image using a prompt. Do not use it for questions merely discussing images. The image-generation model is run by ComfyUI; the current chat model should not pretend to create images itself. Provide a clear positive prompt and, when useful, negative_prompt, width, height, steps, seed, or model. Returns the generated image preview and a ComfyUI link.',
+      'Generate an image with the local ComfyUI image-generation backend. Call this tool whenever the user asks to create, draw, paint, render, illustrate, or generate an image,  Do not use it for questions merely discussing images. The image-generation model is run by ComfyUI; the current chat model should not pretend to create images itself. Provide a clear positive prompt and, when useful, negative_prompt, width, height, steps, seed, or model. Returns the generated image preview and a ComfyUI link.',
     inputSchema: {
       type: 'object',
       properties: {
