@@ -144,6 +144,34 @@ pub fn write_file_sync<R: Runtime>(
     fs::write(&path, content).map_err(|e| e.to_string())
 }
 
+/// Writes base64-encoded binary data inside Jan's data folder. Used by
+/// built-in generators (PDF/Office Open XML) without granting arbitrary
+/// filesystem access to the webview or extensions.
+#[tauri::command]
+pub fn write_blob<R: Runtime>(
+    app_handle: tauri::AppHandle<R>,
+    path: String,
+    data: String,
+) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+
+    if path.trim().is_empty() || data.trim().is_empty() {
+        return Err("write_blob error: Invalid argument".to_string());
+    }
+    let (_, target) = resolve_app_path_within_jan_data_folder(app_handle, &path)?;
+    // Accept both raw base64 and data URLs to keep this API convenient for
+    // browser-side Blob exports.
+    let encoded = data
+        .split_once(',')
+        .filter(|(header, _)| header.starts_with("data:"))
+        .map(|(_, payload)| payload)
+        .unwrap_or(data.as_str());
+    let bytes = STANDARD
+        .decode(encoded)
+        .map_err(|e| format!("write_blob error: invalid base64 data: {e}"))?;
+    fs::write(&target, bytes).map_err(|e| format!("write_blob error: {e}"))
+}
+
 #[tauri::command]
 pub fn readdir_sync<R: Runtime>(
     app_handle: tauri::AppHandle<R>,
