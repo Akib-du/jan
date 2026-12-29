@@ -174,10 +174,10 @@ jobs:
           # Tauri's unsigned NSIS helper DLL is cached outside target/.
           # The bundler clears target/release/nsis/<arch> before makensis runs,
           # so that output folder cannot be used as the plugin search path.
-          local_app_data="\${LOCALAPPDATA//\\/\\\\}"
-          nsis_plugins_dir="\${local_app_data}\\tauri\\NSIS\\Plugins\\x86-unicode\\additional"
-          sed -i "s|^!define ADDITIONALPLUGINSPATH .*|!define ADDITIONALPLUGINSPATH \\"\${nsis_plugins_dir}\\"|" src-tauri/tauri.bundle.windows.nsis.template
-          echo "Using NSIS helper plugins from: \${nsis_plugins_dir}"
+          local_app_data="${LOCALAPPDATA//\\/\\\\}"
+          nsis_plugins_dir="${local_app_data}\\tauri\\NSIS\\Plugins\\x86-unicode\\additional"
+          sed -i "s|^!define ADDITIONALPLUGINSPATH .*|!define ADDITIONALPLUGINSPATH \"${nsis_plugins_dir}\"|" src-tauri/tauri.bundle.windows.nsis.template
+          echo "Using NSIS helper plugins from: ${nsis_plugins_dir}"
 
           echo "Building unsigned Jan ${version}; engine variant: ${{ inputs.engine_variant || 'vulkan' }}"
 
