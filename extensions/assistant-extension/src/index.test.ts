@@ -311,6 +311,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('4')
+    expect(files.get(VERSION_FILE)).toBe('5')
   })
 })
