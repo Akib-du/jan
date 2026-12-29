@@ -322,7 +322,7 @@ Current date: {{current_date}}`
     const legacyInstructions = this.defaultAssistant.instructions
       .replace('call generate_image_with_jan.', 'call the generate_image_with_comfyui tool.')
       .replace(
-        "This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
+        "This uses Jan's bundled native image engine. Before the first generation, check installed models with list_jan_image_models. If none are installed, ask the user before downloading the recommended starter model with download_jan_image_model. Never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
         'Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.'
       )
     const assistants = await this.readAssistantsFromDisk()
@@ -422,7 +422,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call generate_image_with_jan. This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.`,
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.`,
     tools: [
       {
         type: 'retrieval',
