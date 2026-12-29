@@ -100,21 +100,21 @@ jobs:
             echo "engine toolchain: Vulkan SDK already available"
           else
             curl -fL -o "$RUNNER_TEMP/vulkan-sdk.exe" https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/vulkan_sdk.exe
-            "$RUNNER_TEMP/vulkan-sdk.exe" --root 'C:\\VulkanSDK' --accept-licenses --default-answer --confirm-command install
+            "$RUNNER_TEMP/vulkan-sdk.exe" --root 'C:\VulkanSDK' --accept-licenses --default-answer --confirm-command install
           fi
-          echo 'VULKAN_SDK=C:\\VulkanSDK' >> "$GITHUB_ENV"
-          echo 'C:\\VulkanSDK\\Bin' >> "$GITHUB_PATH"
+          echo 'VULKAN_SDK=C:\VulkanSDK' >> "$GITHUB_ENV"
+          echo 'C:\VulkanSDK\Bin' >> "$GITHUB_PATH"
 
       - name: Ensure Ninja and Clang are available
         shell: bash
         run: |
           if ! command -v ninja >/dev/null 2>&1; then
             choco install ninja -y --no-progress
-            echo 'C:\\ProgramData\\chocolatey\\bin' >> "$GITHUB_PATH"
+            echo 'C:\ProgramData\\chocolatey\\bin' >> "$GITHUB_PATH"
           fi
           if ! command -v clang >/dev/null 2>&1; then
             choco install llvm -y --no-progress
-            echo 'C:\\Program Files\\LLVM\\bin' >> "$GITHUB_PATH"
+            echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
           fi
 
       - name: Verify the inference engine toolchain
