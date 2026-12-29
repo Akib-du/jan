@@ -153,10 +153,40 @@ jobs:
       - name: Build ARM64 APK
         run: yarn tauri android build --apk --target aarch64 --ci --features mobile
 
-      - name: Upload APK
+      - name: Sign and verify APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find src-tauri/gen/android/app/build/outputs -type f -name '*.apk' ! -name '*-unsigned.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            APK="$(find src-tauri/gen/android/app/build/outputs -type f -name '*-unsigned.apk' -print -quit)"
+          fi
+          test -n "$APK"
+          mkdir -p signed-apk
+          KEYSTORE="$RUNNER_TEMP/jan-android-debug.keystore"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE" \
+            -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out signed-apk/Jan-Android-ARM64-signed.apk \
+            "$APK"
+          "$APKSIGNER" verify --verbose --print-certs signed-apk/Jan-Android-ARM64-signed.apk
+          test -s signed-apk/Jan-Android-ARM64-signed.apk
+          echo "Signed APK:"
+          ls -lh signed-apk/Jan-Android-ARM64-signed.apk
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: Jan-Android-ARM64-APK
-          path: src-tauri/gen/android/app/build/outputs/**/*.apk
+          name: Jan-Android-ARM64-SIGNED-APK
+          path: signed-apk/Jan-Android-ARM64-signed.apk
           if-no-files-found: error
           retention-days: 14
