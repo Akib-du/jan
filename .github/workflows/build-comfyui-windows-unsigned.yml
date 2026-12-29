@@ -1,4 +1,4 @@
-name: Build Jan with native image generation - Windows unsigned installers
+name: Build Jan with native image generation - Windows MSI
 
 on:
   push:
@@ -43,7 +43,7 @@ permissions:
 
 jobs:
   build-windows:
-    name: Build Jan MSI and NSIS
+    name: Build Jan MSI only
     runs-on: windows-2025
     timeout-minutes: 360
     env:
@@ -151,37 +151,13 @@ jobs:
         shell: bash
         run: yarn vitest run --project @janhq/web-app web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts
 
-      - name: Configure unsigned development installer
+      - name: Configure unsigned MSI-only build
         shell: bash
         run: |
           set -euo pipefail
-          # This is a local development build: do not emit updater signatures
-          # and do not invoke Azure Key Vault signing commands.
-          jq '.bundle.createUpdaterArtifacts = false' src-tauri/tauri.conf.json > /tmp/tauri.conf.json
+          # Build only the MSI package; skip NSIS and updater signing.
+          jq '.bundle.createUpdaterArtifacts = false | .bundle.targets = ["msi"]' src-tauri/tauri.conf.json > /tmp/tauri.conf.json
           mv /tmp/tauri.conf.json src-tauri/tauri.conf.json
-          jq '.bundle.windows.nsis.template = "tauri.bundle.windows.nsis.template" | .bundle.windows |= del(.signCommand)' src-tauri/tauri.windows.conf.json > /tmp/tauri.windows.conf.json
-          mv /tmp/tauri.windows.conf.json src-tauri/tauri.windows.conf.json
-          # The custom NSIS template signs its uninstaller unless this macro is
-          # empty. Disable only that signing hook for this unsigned build.
-          sed -i 's#^!define UNINSTALLERSIGNCOMMAND .*#!define UNINSTALLERSIGNCOMMAND ""#' src-tauri/tauri.bundle.windows.nsis.template
-          version="$(jq -r '.version' src-tauri/tauri.conf.json)"
-          build_version="${version}.0"
-          ws="${GITHUB_WORKSPACE//\\/\\\\}"
-          sed -i "s|jan_workspace|${ws}|g" src-tauri/tauri.bundle.windows.nsis.template
-          sed -i "s/jan_version/${version}/g" src-tauri/tauri.bundle.windows.nsis.template
-          sed -i "s/jan_build/${build_version}/g" src-tauri/tauri.bundle.windows.nsis.template
-          sed -i 's/jan_productname/Jan/g' src-tauri/tauri.bundle.windows.nsis.template
-          sed -i 's/jan_mainbinaryname/Jan-Desktop/g' src-tauri/tauri.bundle.windows.nsis.template
-          sed -i 's/jan_bundleid/jan.ai.app/g' src-tauri/tauri.bundle.windows.nsis.template
-          # Tauri's unsigned NSIS helper DLL is cached outside target/.
-          # The bundler clears target/release/nsis/<arch> before makensis runs,
-          # so that output folder cannot be used as the plugin search path.
-          nsis_plugins_dir="${LOCALAPPDATA}\\tauri\\NSIS\\Plugins\\x86-unicode\\additional"
-          escaped_nsis_plugins_dir="${nsis_plugins_dir//\\/\\\\}"
-          sed -i "s|^!define ADDITIONALPLUGINSPATH .*|!define ADDITIONALPLUGINSPATH \"${escaped_nsis_plugins_dir}\"|" src-tauri/tauri.bundle.windows.nsis.template
-          echo "Using NSIS helper plugins from: ${nsis_plugins_dir}"
-
-          echo "Building unsigned Jan ${version}; engine variant: ${{ inputs.engine_variant || 'vulkan' }}"
 
       - name: Build llama.cpp engine worker
         shell: bash
@@ -254,14 +230,6 @@ jobs:
         env:
           JAN_ENGINE_REQUIRE_SIGNING: "0"
         run: yarn build
-
-      - name: Upload NSIS installer
-        uses: actions/upload-artifact@v4.6.2
-        with:
-          name: Jan-Native-Image-Windows-NSIS-unsigned
-          path: src-tauri/target/release/bundle/nsis/*.exe
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Upload MSI installer
         uses: actions/upload-artifact@v4.6.2
