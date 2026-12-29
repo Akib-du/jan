@@ -725,6 +725,7 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
