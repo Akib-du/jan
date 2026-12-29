@@ -44,7 +44,9 @@ export const HOST_BUILTINS: BuiltinExtension[] = [
     manifest: manifestOf({
       name: assistant.name,
       version: assistant.version,
-      jan: assistant.jan,
+      // JSON imports widen control.type literals to string; keep the
+      // manifest aligned with the validated extension API contribution type.
+      jan: assistant.jan as Omit<ValidatedManifest, 'name' | 'version'>,
     }),
     load: () => import('@janhq/assistant-extension'),
   },
