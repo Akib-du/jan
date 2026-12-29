@@ -354,16 +354,16 @@ Current date: {{current_date}}`
   /** Adds native document generation only to the untouched stock assistant prompt. */
   private async migrateJanDocumentInstructions(): Promise<void> {
     const stockInstructions = this.defaultAssistant.instructions.split(
-      '\\n\\nDOCUMENT GENERATION ROUTING:'
+      '\n\nDOCUMENT GENERATION ROUTING:'
     )[0]
     const documentRouting = this.defaultAssistant.instructions.split(
-      '\\n\\nDOCUMENT GENERATION ROUTING:'
+      '\n\nDOCUMENT GENERATION ROUTING:'
     )[1]?.trimStart()
     if (!documentRouting) return
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (assistant.instructions !== stockInstructions) continue
-      assistant.instructions = stockInstructions + '\\n\\nDOCUMENT GENERATION ROUTING:\\n' + documentRouting
+      assistant.instructions = stockInstructions + '\n\nDOCUMENT GENERATION ROUTING:\n' + documentRouting
       const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
       try {
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
@@ -459,7 +459,7 @@ When handling user queries:
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
 Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. Never claim a file was created unless the tool returns a successful saved path.`,
-    instructions: this.defaultAssistant.instructions,\n    tools: [
+    tools: [
       {
         type: 'retrieval',
         enabled: false,
