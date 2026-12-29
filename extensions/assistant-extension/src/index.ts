@@ -276,12 +276,12 @@ Current date: {{current_date}}`
     const instruction = [
       'IMAGE GENERATION ROUTING:',
       'When the user asks you to create, draw, paint, render, illustrate, or transform an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
-    ].join('\\n')
+    ].join('\n')
 
     const assistants = await this.getAssistants()
     for (const assistant of assistants) {
       if (assistant.id !== 'jan' || assistant.instructions?.includes('generate_image_with_comfyui')) continue
-      assistant.instructions = `${assistant.instructions ?? ''}\\n\\n${instruction}`
+      assistant.instructions = `${assistant.instructions ?? ''}\n\n${instruction}`
       const assistantPath = await joinPath([
         'file://assistants',
         assistant.id,
