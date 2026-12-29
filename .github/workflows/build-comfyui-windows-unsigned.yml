@@ -1,6 +1,24 @@
 name: Build Jan with ComfyUI - Windows unsigned installers
 
 on:
+  push:
+    branches:
+      - feature/comfyui-image-generation
+    paths:
+      - '.github/workflows/build-comfyui-windows-unsigned.yml'
+      - 'extensions/assistant-extension/**'
+      - 'web-app/src/lib/custom-chat-transport.ts'
+      - 'web-app/src/routes/threads/$threadId.tsx'
+      - 'web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/tauri.windows.conf.json'
+      - 'src-tauri/tauri.bundle.windows.nsis.template'
+      - 'core/**'
+      - 'packages/**'
+      - 'web-app/package.json'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'Makefile'
   workflow_dispatch:
     inputs:
       build_ref:
