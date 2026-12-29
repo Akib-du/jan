@@ -217,9 +217,12 @@ jobs:
           foreach ($dll in $dlls) { Copy-Item -LiteralPath $dll.FullName -Destination $destination -Force }
           Copy-Item -LiteralPath $cli.FullName -Destination (Join-Path $destination 'sd-cli.exe') -Force
           if (-not (Test-Path (Join-Path $destination 'sd-cli.exe'))) { throw 'Missing sd-cli.exe after staging' }
-          & (Join-Path $destination 'sd-cli.exe') --help | Out-Null
+          $engineHelp = (& (Join-Path $destination 'sd-cli.exe') --help 2>&1 | Out-String)
           if ($LASTEXITCODE -ne 0) { throw 'Bundled image engine smoke test failed' }
-          Write-Host 'Bundled stable-diffusion.cpp image engine is ready.'
+          foreach ($option in @('--diffusion-model', '--vae', '--clip_l', '--t5xxl', '--clip-on-cpu', '--sampling-method')) {
+            if ($engineHelp -notmatch [regex]::Escape($option)) { throw "Pinned stable-diffusion.cpp build does not expose the required FLUX option: $option" }
+          }
+          Write-Host 'Bundled image engine passed the FLUX CLI capability check.'
           $licenseDir = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\image-engine'
           Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $licenseDir 'stable-diffusion.cpp-LICENSE.txt') -Force
           Copy-Item -LiteralPath (Join-Path $source 'ggml\LICENSE') -Destination (Join-Path $licenseDir 'ggml-LICENSE.txt') -Force
