@@ -296,7 +296,7 @@ export function registerComfyUITools(ctx: InternalExtensionContext): void {
   const tool: MCPTool = {
     name: TOOL_NAME,
     description:
-      'Generate an image with the local ComfyUI image-generation backend. Call this tool whenever the user asks to create, draw, paint, render, illustrate, or generate an image,  Do not use it for questions merely discussing images. The image-generation model is run by ComfyUI; the current chat model should not pretend to create images itself. Provide a clear positive prompt and, when useful, negative_prompt, width, height, steps, seed, or model. Returns the generated image preview and a ComfyUI link.',
+      'Generate an image with the local ComfyUI image-generation backend. Call this tool whenever the user asks to create, draw, paint, render, illustrate, or generate an image. Do not use it for questions merely discussing images. The image-generation model is run by ComfyUI; the current chat model should not pretend to create images itself. Provide a clear positive prompt and, when useful, negative_prompt, width, height, steps, seed, or model. Returns the generated image preview and a ComfyUI link.',
     inputSchema: {
       type: 'object',
       properties: {
