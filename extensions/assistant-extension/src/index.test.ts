@@ -257,20 +257,19 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('b')
-    expect(migrated.instructions).toBe(legacyDefaultInstructions(instructions))
+    expect(migrated.instructions).toBe(instructions)
     expect(migrated.instructions).not.toContain('Menlo Research')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
   it('v3 strips the identity preamble when instructions match the verbatim v2 default', async () => {
     const { instructions } = await defaultAssistant()
-    const legacyInstructions = legacyDefaultInstructions(instructions)
     seedAssistant('c', {
       id: 'c',
-      instructions: `${IDENTITY_LINE}\n\n${legacyInstructions}`,
+      instructions: `${IDENTITY_LINE}\n\n${instructions}`,
     })
     await activated()
-    expect(readAssistant('c').instructions).toBe(legacyInstructions)
+    expect(readAssistant('c').instructions).toBe(instructions)
   })
 
   it('leaves user-customized instructions untouched across all migrations', async () => {
