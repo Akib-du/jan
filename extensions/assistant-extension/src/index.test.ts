@@ -59,7 +59,13 @@ function fakeContext() {
     extension: { id: 'jan.assistant', version: '1.0.2', displayName: 'A' },
     subscriptions: subscriptions(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    internal: { services, fs },
+    internal: {
+      services,
+      fs,
+      tools: { register: vi.fn(() => ({ dispose: vi.fn() })) },
+      loopbackFetch: vi.fn(),
+    },
+    commands: { registerCommand: vi.fn(() => ({ dispose: vi.fn() })) },
   } as unknown as InternalExtensionContext
   return { ctx, fs, services }
 }
@@ -125,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('3')
+    expect(files.get(VERSION_FILE)).toBe('4')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -259,7 +265,7 @@ describe('migrations', () => {
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '3')
+    files.set(VERSION_FILE, '4')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
