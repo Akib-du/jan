@@ -382,7 +382,8 @@ Current date: {{current_date}}`
           assistant.instructions.slice(0, start) +
           '\n\n' + strictRouting +
           assistant.instructions.slice(end)
-        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])\n        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
       }
     } catch (error) {
       this.log.error('Failed to enforce local-only image generation routing:', error)
