@@ -185,8 +185,8 @@ function pptx(title: string, content: string): string {
 
 function pdf(title: string, content: string): string {
   const clean = (value: string) => {
-    if (/[^\\x09\\x0A\\x0D\\x20-\\x7E]/.test(value)) throw new Error('This PDF renderer currently supports English/Latin text. For Bengali, choose DOCX; Jan formats it with a Bengali-capable font fallback.')
-    return value.replace(/\\\\/g, '\\\\\\\\').replace(/\\(/g, '\\\\(').replace(/\\)/g, '\\\\)')
+    if (/[^\x09\x0A\x0D\x20-\x7E]/.test(value)) throw new Error('This PDF renderer currently supports English/Latin text. For Bengali, choose DOCX; Jan formats it with a Bengali-capable font fallback.')
+    return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
   }
   type Line = { text: string; kind: 'heading' | 'body' | 'bullet' | 'blank' }
   const lines: Line[] = []
@@ -196,7 +196,7 @@ function pdf(title: string, content: string): string {
     if (heading) { lines.push({ text: heading[2], kind: 'heading' }); continue }
     const bullet = /^[-*]\\s+(.+)/.exec(raw)
     const numbered = /^(\\d+[.)])\\s+(.+)/.exec(raw)
-    const text = bullet ? '•  ' + bullet[1] : numbered ? numbered[1] + '  ' + numbered[2] : raw
+    const text = bullet ? '-  ' + bullet[1] : numbered ? numbered[1] + '  ' + numbered[2] : raw
     const kind = bullet || numbered ? 'bullet' : 'body'
     for (let i = 0; i < text.length; i += 88) lines.push({ text: text.slice(i, i + 88), kind })
   }
@@ -238,7 +238,7 @@ function pdf(title: string, content: string): string {
       }
     }
     commands.push('q 0.83 0.88 0.90 RG 0.7 w 48 42 m 547 42 l S Q')
-    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 48 27 Td (JAN  •  DOCUMENT GENERATOR) Tj ET')
+    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 48 27 Td (JAN  /  DOCUMENT GENERATOR) Tj ET')
     commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 520 27 Td (' + (i + 1) + ' / ' + pages.length + ') Tj ET')
     const stream = commands.join('\\n')
     const contentId = 6 + i * 2
