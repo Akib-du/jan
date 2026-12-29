@@ -99,8 +99,42 @@ jobs:
           yarn build:icon
           yarn copy:assets:mobile
 
+      - name: Build ARM64 llama.cpp worker and engine
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+          CARGO_BUILD_TARGET: aarch64-linux-android
+          JAN_ANDROID_MIN_SDK: "24"
+        run: |
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$TOOLCHAIN/aarch64-linux-android24-clang++" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$TOOLCHAIN/llvm-ar" >> "$GITHUB_ENV"
+          echo "RANLIB_aarch64_linux_android=$TOOLCHAIN/llvm-ranlib" >> "$GITHUB_ENV"
+          cargo build --manifest-path src-tauri/plugins/tauri-plugin-llamacpp/Cargo.toml --target aarch64-linux-android --bin jan-llama-worker --features engine --release
+          CARGO_TARGET_DIR="$CARGO_TARGET_DIR" CARGO_BUILD_TARGET=aarch64-linux-android bash src-tauri/build-utils/stage-engine.sh release
+          JNI_DIR="src-tauri/gen/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$JNI_DIR"
+          install -m 755 "$CARGO_TARGET_DIR/aarch64-linux-android/release/jan-llama-worker" "$JNI_DIR/libjan-llama-worker.so"
+          for lib in src-tauri/resources/bin/*.so src-tauri/resources/bin/*.so.*; do
+            [ -e "$lib" ] || [ -L "$lib" ] || continue
+            cp -L "$lib" "$JNI_DIR/$(basename "$lib")"
+          done
+          install -m 644 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI_DIR/libc++_shared.so"
+          echo "Packaged ARM64 llama.cpp worker and native GGML libraries:"
+          ls -lh "$JNI_DIR"
+          test -x "$JNI_DIR/libjan-llama-worker.so"
+          test -f "$JNI_DIR/libggml.so" || test -f "$JNI_DIR/libggml.so.0"
+
+      - name: Verify Android build excludes desktop file-dialog backend
+        run: |
+          if cargo tree --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --features mobile -e normal | grep -q ' rfd v'; then
+            echo "rfd must not be part of the Android dependency graph" >&2
+            exit 1
+          fi
+
       - name: Build ARM64 APK
-        run: yarn tauri android build --apk --target aarch64 --ci -- --no-default-features --features mobile
+        run: yarn tauri android build --apk --target aarch64 --ci --features mobile
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
