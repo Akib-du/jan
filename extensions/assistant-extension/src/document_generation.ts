@@ -108,7 +108,7 @@ function docx(title: string, content: string): string {
     const bullet = /^[-*]\s+/.test(line)
     const value = line.replace(/^#{1,3}\s+/, '').replace(/^[-*]\s+/, '')
     const style = heading ? `<w:pPr><w:pStyle w:val="Heading${heading[1].length}"/></w:pPr>` : bullet ? '<w:pPr><w:pStyle w:val="ListParagraph"/></w:pPr>' : ''
-    paragraphs.push(`<w:p>${style}<w:r><w:t xml:space="preserve">${xml(bullet ? '• ' + value : value)}</w:t></w:r></w:p>`)
+    paragraphs.push(`<w:p>${style}<w:r><w:t xml:space="preserve">${xml(bullet ? '- ' + value : value)}</w:t></w:r></w:p>`)
   }
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`
   return zip([
@@ -166,7 +166,7 @@ function pptx(title: string, content: string): string {
     const body = [heading, ...lines].filter(Boolean)
     const shape = (id: number, name: string, y: number, h: number, text: string, size: number, bold: boolean) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xml(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="550000" y="${y}"/><a:ext cx="11000000" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t"/><a:lstStyle/><a:p><a:pPr algn="l"/><a:r><a:rPr lang="en-US" sz="${size}" b="${bold ? 1 : 0}"/><a:t>${xml(text)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`
     const titleShape = shape(2, 'Title', 320000, 850000, index === 0 ? title : heading, 2800, true)
-    const bodyShapes = body.map((line, i) => shape(i + 3, 'Text ' + (i + 1), 1400000 + i * 450000, 420000, line.replace(/^[-*]\s*/, '• '), 1700, false)).join('')
+    const bodyShapes = body.map((line, i) => shape(i + 3, 'Text ' + (i + 1), 1400000 + i * 450000, 420000, line.replace(/^[-*]\s*/, '- '), 1700, false)).join('')
     const slide = `<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${titleShape}${bodyShapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
     files.push(textFile(`ppt/slides/slide${index + 1}.xml`, slide))
     files.push(textFile(`ppt/slides/_rels/slide${index + 1}.xml.rels`, '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>'))
@@ -181,7 +181,7 @@ function pdf(title: string, content: string): string {
   }
   const lines = [title, '', ...content.replace(/\r/g, '').split('\n')].flatMap(line => {
     if (!line) return ['']
-    const text = line.replace(/^#{1,3}\s*/, '').replace(/^[-*]\s*/, '• ')
+    const text = line.replace(/^#{1,3}\s*/, '').replace(/^[-*]\s*/, '- ')
     const chunks: string[] = []
     for (let i = 0; i < text.length; i += 88) chunks.push(text.slice(i, i + 88))
     return chunks
