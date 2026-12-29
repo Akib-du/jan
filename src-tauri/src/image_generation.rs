@@ -411,12 +411,12 @@ pub async fn generate_image<R: Runtime>(
                 return None;
             }
             let listing = format!(
-                "{}\\n{}",
+                "{}\n{}",
                 String::from_utf8_lossy(&devices.stdout),
                 String::from_utf8_lossy(&devices.stderr)
             );
             listing.lines().find_map(|line| {
-                let name = line.split('\\t').next()?.trim();
+                let name = line.split('\t').next()?.trim();
                 name.to_ascii_lowercase()
                     .starts_with("vulkan")
                     .then(|| name.to_owned())
