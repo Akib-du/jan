@@ -71,9 +71,6 @@ jobs:
 
       - name: Build ARM64 APK
         run: yarn tauri android build --apk --target aarch64 -- --no-default-features --features mobile
-        env:
-          JAVA_HOME: ${{ env.JAVA_HOME }}
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
