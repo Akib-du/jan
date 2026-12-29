@@ -281,9 +281,23 @@ describe('migrations', () => {
     expect(readAssistant('d').instructions).toBe(custom)
   })
 
+  it('migrates the old stock ComfyUI routing to Jan native image generation', async () => {
+    const defaults = await defaultAssistant()
+    const oldInstructions = defaults.instructions
+      .replace('call generate_image_with_jan.', 'call the generate_image_with_comfyui tool.')
+      .replace(
+        "This uses Jan's bundled native image engine. If no image model is installed, explain that the user can ask Jan to download the recommended starter model; never ask them to install ComfyUI, Python, or another app. Do not claim success unless the tool returns an image.",
+        'Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.'
+      )
+    seedAssistant('legacy', { id: 'legacy', instructions: oldInstructions })
+    await activated()
+    expect(readAssistant('legacy').instructions).toContain('generate_image_with_jan')
+    expect(readAssistant('legacy').instructions).not.toContain('generate_image_with_comfyui')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '4')
+    files.set(VERSION_FILE, '5')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
