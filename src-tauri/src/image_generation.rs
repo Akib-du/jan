@@ -28,7 +28,7 @@ const FLUX_CLIP: &str = "clip_l.safetensors";
 const FLUX_T5: &str = "t5xxl_fp8_e4m3fn.safetensors";
 const FLUX_COMPONENTS: [(&str, &str); 4] = [
     (FLUX_DIFFUSION, "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_0.gguf"),
-    (FLUX_VAE, "https://huggingface.co/black-forest-labs/FLUX.1-schnell/resolve/main/ae.safetensors"),
+    (FLUX_VAE, "https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/ae.safetensors"),
     (FLUX_CLIP, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors"),
     (FLUX_T5, "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors"),
 ];
