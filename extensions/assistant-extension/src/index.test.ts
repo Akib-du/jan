@@ -269,6 +269,7 @@ describe('migrations', () => {
   it('v3 strips the identity preamble when instructions match the verbatim v2 default', async () => {
     const { instructions } = await defaultAssistant()
     const legacyInstructions = legacyDefaultInstructions(instructions)
+    const legacyInstructions = legacyDefaultInstructions(instructions)
     seedAssistant('c', {
       id: 'c',
       instructions: `${IDENTITY_LINE}\n\n${legacyInstructions}`,
