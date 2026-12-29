@@ -36,7 +36,6 @@
   },
   "bundle": {
     "targets": [
-      "nsis",
       "msi"
     ],
     "resources": [
