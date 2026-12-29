@@ -721,6 +721,17 @@ mod engine {
             "-DCMAKE_PREFIX_PATH={}",
             ggml_prefix.display()
         ));
+        // The Android NDK toolchain sets package lookup to ONLY the NDK
+        // sysroot, which hides the ggml CMake package installed by stage 1
+        // under ggml_prefix. Keep sysroot-first lookup, but also allow the
+        // explicit target package prefix from this same cross-build.
+        if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+            cfg.arg("-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH");
+            cfg.arg(format!(
+                "-Dggml_DIR={}",
+                cmake_path(&ggml_prefix.join("lib/cmake/ggml"))
+            ));
+        }
         cfg.args([
             "-DCMAKE_BUILD_TYPE=Release",
             "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
