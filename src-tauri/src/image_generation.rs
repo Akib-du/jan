@@ -20,7 +20,7 @@ use crate::core::app::commands::get_jan_data_folder_path;
 
 const SD15_FP16_ID: &str = "sd15-fp16";
 const SD15_FP16_FILENAME: &str = "v1-5-pruned-emaonly-fp16.safetensors";
-const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
+const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
 const MAX_PROMPT_LENGTH: usize = 12_000;
 const MAX_NEGATIVE_PROMPT_LENGTH: usize = 4_000;
 
@@ -242,6 +242,8 @@ pub async fn download_image_model<R: Runtime>(
         && (final_host == "huggingface.co"
             || final_host.ends_with(".huggingface.co")
             || final_host == "hf.co"
+            || final_host == "xethub.hf.co"
+            || final_host.ends_with(".xethub.hf.co")
             || final_host.ends_with(".hf.co"));
     if !trusted_host {
         return Err(format!(
