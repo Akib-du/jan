@@ -392,7 +392,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-IMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.\n\nCurrent date: {{current_date}}`,
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.`,
     tools: [
       {
         type: 'retrieval',
