@@ -258,7 +258,7 @@ async function generate(
     })
     const promptId = typeof queued?.prompt_id === 'string' ? queued.prompt_id : ''
     if (!promptId) {
-      const detail = Array.isArray(queued?. 노des) ? JSON.stringify(queued.nodes) : JSON.stringify(queued?.error ?? queued)
+      const detail = Array.isArray(queued?.nodes) ? JSON.stringify(queued.nodes) : JSON.stringify(queued?.error ?? queued)
       throw new Error(`ComfyUI did not queue the workflow: ${detail.slice(0, 900)}`)
     }
 
