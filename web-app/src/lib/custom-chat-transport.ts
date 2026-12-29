@@ -1187,6 +1187,31 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
         }
       }
 
+      // Image generation is a general chat capability, not a document/RAG
+      // capability. The internal registry also contains retrieval tools, so
+      // expose only this one outside the has-documents gate above.
+      try {
+        const internalTools = await this.serviceHub.rag().getTools()
+        const imageTool = internalTools.find(
+          (tool) => tool.name === 'generate_image_with_comfyui'
+        )
+        if (imageTool) {
+          const serverName = (imageTool as { server?: string }).server || 'rag-internal'
+          if (!isToolDisabled(serverName, imageTool.name)) {
+            toolsRecord[imageTool.name] = {
+              description: imageTool.description,
+              inputSchema: jsonSchema(
+                normalizeToolInputSchema(
+                  imageTool.inputSchema as Record<string, unknown>
+                )
+              ),
+            } as Tool
+          }
+        }
+      } catch (error) {
+        console.warn('Failed to load ComfyUI image tool:', error)
+      }
+
       // Load MCP tools — route through the orchestrator when available so only
       // relevant servers are queried instead of all of them.
       try {
