@@ -134,7 +134,7 @@ async function listModels(): Promise<MCPToolCallResult> {
 async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
   const args = asObject(input)
   const modelId = typeof args?.model_id === 'string' ? args.model_id : ''
-  if (modelId !== 'sd15-fp16' && modelId !== 'flux1-schnell-q2_k') {
+  if (modelId !== 'sd15-fp16' && modelId !== 'flux1-schnell-q2_k' && modelId !== 'flux1-dev-q2_k') {
     const message = 'Available model IDs: "sd15-fp16", "flux1-schnell-q2_k", and "flux1-dev-q2_k".'
     return { error: message, content: [{ type: 'text', text: message }] }
   }
