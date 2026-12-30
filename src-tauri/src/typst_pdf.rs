@@ -192,7 +192,7 @@ pub async fn render_typst_pdf<R: Runtime>(
     let root = engine_root(&app_handle);
     let exe = executable(&app_handle);
     if !engine_package_ready(&root) {
-        return Err("The Typsastra Enhanced Unicode PDF engine is missing or incomplete. Ask the user before calling download_typst_engine.".into());
+        return Err("The Typsastra Enhanced Unicode PDF engine is missing or incomplete. Check get_jan_pdf_engine_status and ask the user before calling download_jan_pdf_engine.".into());
     }
     let work = crate::core::app::commands::get_jan_data_folder_path(app_handle)
         .join("generated-documents").join(".typst-work").join(Uuid::new_v4().to_string());
