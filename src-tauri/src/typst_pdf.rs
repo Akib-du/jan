@@ -21,6 +21,7 @@ const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EmbeddedImage {
     pub name: String,
     pub data_base64: String,
