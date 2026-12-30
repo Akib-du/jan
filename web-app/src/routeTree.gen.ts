@@ -433,7 +433,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LogsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/artifacts': {
     '/gis': {
       id: '/gis'
       path: '/gis'
@@ -441,6 +440,7 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GISRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/artifacts': {
       id: '/artifacts'
       path: '/artifacts'
       fullPath: '/artifacts'
