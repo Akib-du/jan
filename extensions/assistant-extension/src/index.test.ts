@@ -388,7 +388,7 @@ describe('migrations', () => {
     const migrated = readAssistant('legacy-vector-pdf').instructions
     expect(migrated).toContain('Jan Vector PDF Engine')
     expect(migrated).toContain('download_jan_pdf_engine')
-    expect(migrated).toContain('selectable/searchable logical Unicode text')
+    expect(migrated).toContain('vector-based, selectable, and searchable')
     expect(migrated).toContain('English-only')
     expect(migrated).not.toContain('desktop WebView complex-script shaping')
     expect(files.get(VERSION_FILE)).toBe('18')
@@ -452,7 +452,7 @@ describe('migrations', () => {
     const migrated = readAssistant('legacy-v17-pdf').instructions
     expect(migrated).toContain('Jan Vector PDF Engine')
     expect(migrated).toContain('English-only')
-    expect(migrated).toContain('Use DOCX')
+    expect(migrated).toContain('Bengali or mixed Bengali-English content must use DOCX')
     expect(migrated).not.toContain('cluster-preserving text-shaping patch')
     expect(files.get(VERSION_FILE)).toBe('18')
   })
