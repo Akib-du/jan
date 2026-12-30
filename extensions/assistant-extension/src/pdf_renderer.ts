@@ -116,7 +116,6 @@ function piePath(cx: number, cy: number, radius: number, start: number, end: num
     ' A ' + radius + ' ' + radius + ' 0 ' + large + ' 1 ' + b[0].toFixed(2) + ' ' + b[1].toFixed(2) + ' Z'
 }
 function chartSvg(spec: ChartSpec): string {
-  const width = 900, height = 430
   const data = (spec.data ?? []).map((item, index) => ({
     label: String(item.label ?? item.x ?? ('Item ' + (index + 1))),
     value: Number(item.value ?? item.y ?? 0),
