@@ -359,7 +359,7 @@ describe('migrations', () => {
       'Call get_jan_gis_engine_status and use WhiteboxTools 2.4. The current WhiteboxTools 2.4 backend directly accepts Shapefile, GeoTIFF, Whitebox raster, CSV and LiDAR.',
     ].join('\n')
     const oldInstructions = defaults.instructions.replace(
-      /GIS PROCESSING ROUTING:[\s\S]*?(?=\\n\\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
+      /GIS PROCESSING ROUTING:[\s\S]*?(?=\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
       legacySection
     )
     seedAssistant('legacy-native-gis', { id: 'legacy-native-gis', instructions: oldInstructions })
