@@ -816,7 +816,7 @@ mod raster_map_tests {
         assert!(svg.contains("data:image/png;base64,AA=="));
         assert!(svg.contains("4000 × 2000 pixels"));
         assert!(svg.contains("Green → red colour ramp"));
-        assert!(svg.contains("stop-color="#008000""));
+        assert!(svg.contains("stop-color=\"#008000\""));
         assert!(svg.contains("ndvi.tif"));
     }
 
