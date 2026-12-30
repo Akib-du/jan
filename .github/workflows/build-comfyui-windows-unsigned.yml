@@ -169,10 +169,74 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/Sovichea/typst.git $engineSource
           git -C $engineSource config core.autocrlf false
           git -C $engineSource checkout --detach e3a60d5aa897d718b465efc3de0031c7d74efb3b
-          git -C $engineSource apply --check "$env:GITHUB_WORKSPACE\tools\typst\keep-clusters-in-one-text-item.patch"
-          if ($LASTEXITCODE -ne 0) { throw 'The Bengali cluster-preserving Typst patch did not apply cleanly to the pinned source.' }
-          git -C $engineSource apply "$env:GITHUB_WORKSPACE\tools\typst\keep-clusters-in-one-text-item.patch"
-          if ($LASTEXITCODE -ne 0) { throw 'Could not apply the Bengali cluster-preserving Typst patch.' }
+          # Apply exact, checked source transformations instead of a fragile
+          # unified diff; fail closed if the pinned upstream source has changed.
+          $shapingPath = Join-Path $engineSource 'crates\typst-layout\src\inline\shaping.rs'
+          $shaping = [System.IO.File]::ReadAllText($shapingPath)
+          $shaping = $shaping.Replace(([char]13).ToString() + ([char]10).ToString(), ([char]10).ToString())
+
+          function Replace-Once([string]$Text, [string]$Old, [string]$New, [string]$Label) {
+            $count = ([regex]::Matches($Text, [regex]::Escape($Old))).Count
+            if ($count -ne 1) { throw "Expected exactly one source match for '$Label', found $count" }
+            return $Text.Replace($Old, $New)
+          }
+
+          $oldBlock = @(
+            '        let mut i = 0;',
+            '        for ((font, y_offset, glyph_size), group) in self',
+            '            .glyphs',
+            '            .all()',
+            '            .group_by_key(|g| (g.font.clone(), g.y_offset, g.size))',
+            '        {',
+            '            let mut range = group[0].range.clone();',
+            '            for glyph in group {'
+          ) -join ([char]10)
+          $newBlock = @(
+            '        // Keep a shaped cluster in one logical PDF text item even when',
+            '        // mark positioning gives its glyphs different vertical offsets.',
+            '        let cluster_runs: Vec<_> = self',
+            '            .glyphs',
+            '            .all()',
+            '            .chunk_by(|left, right| left.range == right.range)',
+            '            .flat_map(|cluster| {',
+            '                let baseline = cluster',
+            '                    .iter()',
+            '                    .find(|glyph| !glyph.x_advance.is_zero())',
+            '                    .unwrap_or(&cluster[0])',
+            '                    .y_offset;',
+            '                cluster.iter().map(move |glyph| (glyph, baseline))',
+            '            })',
+            '            .collect();',
+            '',
+            '        let mut i = 0;',
+            '        for ((font, baseline, glyph_size), group) in cluster_runs',
+            '            .group_by_key(|(glyph, cluster_baseline)| {',
+            '                (glyph.font.clone(), *cluster_baseline, glyph.size)',
+            '            })',
+            '        {',
+            '            let mut range = group[0].0.range.clone();',
+            '            for (glyph, _) in group {'
+          ) -join ([char]10)
+          $shaping = Replace-Once $shaping $oldBlock $newBlock 'cluster grouping'
+          $shaping = Replace-Once $shaping 'let pos = Point::new(offset, top + shift - y_offset.at(size));' 'let pos = Point::new(offset, top + shift - baseline.at(size));' 'cluster baseline positioning'
+          $shaping = Replace-Once $shaping '.map(|shaped: &ShapedGlyph| {' '.map(|&(shaped, _)| {' 'cluster glyph iteration'
+          $newOffset = @(
+            '                        // Position each mark relative to its cluster baseline.',
+            '                        y_offset: Em::from_abs(',
+            '                            (shaped.y_offset - baseline).at(size),',
+            '                            glyph_size,',
+            '                        ),'
+          ) -join ([char]10)
+          $shaping = Replace-Once $shaping 'y_offset: Em::zero(),' $newOffset 'cluster-relative glyph offset'
+
+          if ($shaping.Contains('group_by_key(|g| (g.font.clone(), g.y_offset, g.size))')) {
+            throw 'The original split-by-mark-offset grouping is still present.'
+          }
+          if (-not $shaping.Contains('chunk_by(|left, right| left.range == right.range)')) {
+            throw 'The cluster-preserving grouping was not written.'
+          }
+          [System.IO.File]::WriteAllText($shapingPath, $shaping, [System.Text.UTF8Encoding]::new($false))
+          Write-Host 'Applied and verified the Bengali cluster-preserving Typst source transformation.'
           Push-Location $engineSource
           cargo build --locked --release --package typst-cli
           if ($LASTEXITCODE -ne 0) { throw 'Patched Typsastra Typst CLI build failed' }
