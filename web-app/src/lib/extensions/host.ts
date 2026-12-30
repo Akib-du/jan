@@ -11,12 +11,14 @@ import {
   type ExtensionContext,
   type ExtensionModule,
   type ModelCapability,
+  type JanNativeCommand,
   type PermissionString,
   type ProviderModel,
   type ValidatedManifest,
 } from '@janhq/extension-api'
 import { CancellationTokenSource } from '@janhq/extension-runtime'
 import { z } from 'zod'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import {
   appSettings,
   createInternalToolRegistry,
@@ -609,6 +611,11 @@ export class ExtensionHost {
           engines: { register: (engine) => EngineManager.instance().register(engine) },
           tools: this.internalTools,
           loopbackFetch,
+          nativeCommands: {
+            invoke: <T>(command: JanNativeCommand, args?: Record<string, unknown>) =>
+              getServiceHub().core().invoke<T>(command, args ?? {}),
+            convertFileSrc,
+          },
         }
       )
       await entry.module.activate(entry.ctx)
