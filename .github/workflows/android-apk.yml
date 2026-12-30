@@ -1,5 +1,5 @@
 name: Android APK
-# ARM64 mobile build: desktop-only code is excluded at the Rust target cfg layer.
+# ARM64 Android-only build: disable Cargo defaults so the desktop feature is not compiled.
 
 on:
   workflow_dispatch:
@@ -145,13 +145,13 @@ jobs:
 
       - name: Verify Android build excludes desktop file-dialog backend
         run: |
-          if cargo tree --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --features mobile -e normal | grep -q ' rfd v'; then
+          if cargo tree --manifest-path src-tauri/Cargo.toml --target aarch64-linux-android --no-default-features --features mobile -e normal | grep -q ' rfd v'; then
             echo "rfd must not be part of the Android dependency graph" >&2
             exit 1
           fi
 
       - name: Build ARM64 APK
-        run: yarn tauri android build --apk --target aarch64 --ci --features mobile
+        run: yarn tauri android build --apk --target aarch64 --ci --no-default-features --features mobile
 
       - name: Sign and verify APK
         shell: bash
