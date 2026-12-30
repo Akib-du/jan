@@ -16,10 +16,11 @@ use tauri::{AppHandle, Runtime};
 use uuid::Uuid;
 
 const TYPST_VERSION: &str = "0.15.1";
+const ENHANCED_ENGINE_VERSION: &str = "0.2.0";
 #[cfg(windows)]
-const TYPST_URL: &str = "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip";
+const TYPST_URL: &str = "https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.2.0/typsastra-enhanced-unicode-v0.2.0-x86_64-pc-windows-msvc.zip";
 #[cfg(windows)]
-const TYPST_SHA256: &str = "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736";
+const TYPST_SHA256: &str = "32b51356c8655925b6780c508afa00688dbf6d7203d6551150b5d70f084c909b";
 #[cfg(windows)]
 const MAX_ARCHIVE_BYTES: usize = 40 * 1024 * 1024;
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
@@ -34,7 +35,7 @@ pub struct EmbeddedImage {
 
 fn engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     crate::core::app::commands::get_jan_data_folder_path(app.clone())
-        .join("document-engine").join(format!("typst-{TYPST_VERSION}"))
+        .join("document-engine").join(format!("typsastra-enhanced-{ENHANCED_ENGINE_VERSION}"))
 }
 
 fn executable<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
@@ -45,11 +46,14 @@ fn executable<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::Value {
     let exe = executable(&app_handle);
     json!({
-        "engine": "Typst",
-        "version": TYPST_VERSION,
+        "engine": "Typsastra Enhanced Unicode",
+        "engineVersion": ENHANCED_ENGINE_VERSION,
+        "typstVersion": TYPST_VERSION,
+        "license": "Apache-2.0",
+        "source": "Sovichea/typsastra enhanced-unicode-v0.2.0",
         "available": exe.is_file(),
         "executable": exe.to_string_lossy(),
-        "purpose": "Vector PDF output with embedded fonts and searchable/selectable text."
+        "purpose": "Vector PDF output with searchable/selectable logical Unicode text for complex scripts."
     })
 }
 
@@ -58,68 +62,80 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
     #[cfg(not(windows))]
     {
         let _ = app_handle;
-        Err("The managed Typst runtime currently supports Windows x64.".into())
+        Err("The Typsastra Enhanced Unicode PDF runtime currently supports Windows x64.".into())
     }
     #[cfg(windows)]
     {
         let response = reqwest::get(TYPST_URL).await
-            .map_err(|e| format!("Could not download Typst: {e}"))?;
+            .map_err(|e| format!("Could not download the Typsastra Enhanced Unicode engine: {e}"))?;
         if !response.status().is_success() {
-            return Err(format!("Typst download returned HTTP {}.", response.status()));
+            return Err(format!("Typsastra engine download returned HTTP {}.", response.status()));
         }
         let bytes = response.bytes().await
-            .map_err(|e| format!("Could not read Typst download: {e}"))?;
+            .map_err(|e| format!("Could not read the Typsastra engine download: {e}"))?;
         if bytes.is_empty() || bytes.len() > MAX_ARCHIVE_BYTES {
-            return Err("Typst archive is empty or exceeds the 40 MB safety limit.".into());
+            return Err("Typsastra engine archive is empty or exceeds the 40 MB safety limit.".into());
         }
         let mut hasher = Sha256::new();
         hasher.update(&bytes);
         let actual = hex::encode(hasher.finalize());
         if actual != TYPST_SHA256 {
-            return Err(format!("Typst archive SHA-256 mismatch: expected {TYPST_SHA256}, got {actual}."));
+            return Err(format!("Typsastra engine SHA-256 mismatch: expected {TYPST_SHA256}, got {actual}."));
         }
         let root = engine_root(&app_handle);
         let bytes = bytes.to_vec();
         let root_for_task = root.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
-                .map_err(|e| format!("Invalid Typst archive: {e}"))?;
-            let mut found = false;
+                .map_err(|e| format!("Invalid Typsastra engine archive: {e}"))?;
+            let mut found_executable = false;
+            let mut found_license = false;
+            let mut found_metadata = false;
+            fs::create_dir_all(&root_for_task)
+                .map_err(|e| format!("Could not create enhanced PDF engine directory: {e}"))?;
             for index in 0..archive.len() {
                 let mut entry = archive.by_index(index)
-                    .map_err(|e| format!("Could not read Typst archive: {e}"))?;
+                    .map_err(|e| format!("Could not read Typsastra engine archive: {e}"))?;
                 let Some(relative) = entry.enclosed_name() else {
-                    return Err("Typst archive contains an unsafe path.".into());
+                    return Err("Typsastra engine archive contains an unsafe path.".into());
                 };
-                if relative.file_name().and_then(|n| n.to_str()) != Some("typst.exe") {
-                    continue;
+                let name = relative.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                let destination_name = match name {
+                    "typst.exe" => { found_executable = true; "typst.exe" }
+                    "LICENSE" => { found_license = true; "LICENSE" }
+                    "ENGINE_RELEASE.json" => { found_metadata = true; "ENGINE_RELEASE.json" }
+                    _ => continue,
+                };
+                if entry.size() > 64 * 1024 * 1024 {
+                    return Err(format!("Typsastra archive entry '{destination_name}' exceeds the safety limit."));
                 }
-                fs::create_dir_all(&root_for_task)
-                    .map_err(|e| format!("Could not create document engine directory: {e}"))?;
-                let mut file = fs::File::create(root_for_task.join("typst.exe"))
-                    .map_err(|e| format!("Could not write Typst executable: {e}"))?;
+                let mut file = fs::File::create(root_for_task.join(destination_name))
+                    .map_err(|e| format!("Could not write Typsastra file '{destination_name}': {e}"))?;
                 std::io::copy(&mut entry, &mut file)
-                    .map_err(|e| format!("Could not extract Typst executable: {e}"))?;
-                found = true;
-                break;
+                    .map_err(|e| format!("Could not extract Typsastra file '{destination_name}': {e}"))?;
             }
-            if !found {
-                return Err("The official Typst archive did not contain typst.exe.".into());
+            if !found_executable || !found_license || !found_metadata {
+                return Err(format!(
+                    "Typsastra archive is incomplete (typst.exe: {found_executable}, LICENSE: {found_license}, ENGINE_RELEASE.json: {found_metadata})."
+                ));
             }
             let version = Command::new(root_for_task.join("typst.exe")).arg("--version").output()
-                .map_err(|e| format!("Typst was extracted but could not start: {e}"))?;
+                .map_err(|e| format!("Enhanced Typst was extracted but could not start: {e}"))?;
             if !version.status.success() || !String::from_utf8_lossy(&version.stdout).contains(TYPST_VERSION) {
-                return Err("The downloaded Typst executable failed its version check.".into());
+                return Err("The downloaded enhanced Typst executable failed its version check.".into());
             }
             Ok::<(), String>(())
         }).await.map_err(|e| format!("Typst installation task failed: {e}"))??;
 
         Ok(json!({
-            "engine": "Typst",
-            "version": TYPST_VERSION,
+            "engine": "Typsastra Enhanced Unicode",
+            "engineVersion": ENHANCED_ENGINE_VERSION,
+            "typstVersion": TYPST_VERSION,
+            "license": "Apache-2.0",
+            "source": "Sovichea/typsastra enhanced-unicode-v0.2.0",
             "available": true,
             "executable": executable(&app_handle).to_string_lossy(),
-            "message": "Official Typst binary downloaded, SHA-256 verified, and version checked."
+            "message": "Typsastra Enhanced Unicode engine downloaded, SHA-256 verified, license and source metadata preserved, and Typst CLI version checked."
         }))
     }
 }
