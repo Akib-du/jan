@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: yarn vitest run --project @janhq/web-app web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts
 
-      - name: Build patched Typsastra PDF engine
+      - name: Build unmodified English-only vector PDF engine
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -168,97 +168,23 @@ jobs:
           git clone --filter=blob:none --no-checkout https://github.com/Sovichea/typst.git $engineSource
           git -C $engineSource config core.autocrlf false
           git -C $engineSource checkout --detach e3a60d5aa897d718b465efc3de0031c7d74efb3b
-          # Apply exact, checked source transformations instead of a fragile
-          # unified diff; fail closed if the pinned upstream source has changed.
-          $shapingPath = Join-Path $engineSource 'crates\typst-layout\src\inline\shaping.rs'
-          $shaping = [System.IO.File]::ReadAllText($shapingPath)
-          $shaping = $shaping.Replace(([char]13).ToString() + ([char]10).ToString(), ([char]10).ToString())
-
-          function Replace-Once([string]$Text, [string]$Old, [string]$New, [string]$Label) {
-            $count = ([regex]::Matches($Text, [regex]::Escape($Old))).Count
-            if ($count -ne 1) { throw "Expected exactly one source match for '$Label', found $count" }
-            return $Text.Replace($Old, $New)
-          }
-
-          $oldBlock = @(
-            '        let mut i = 0;',
-            '        for ((font, y_offset, glyph_size), group) in self',
-            '            .glyphs',
-            '            .all()',
-            '            .group_by_key(|g| (g.font.clone(), g.y_offset, g.size))',
-            '        {',
-            '            let mut range = group[0].range.clone();',
-            '            for glyph in group {'
-          ) -join ([char]10)
-          $newBlock = @(
-            '        // Keep a shaped cluster in one logical PDF text item even when',
-            '        // mark positioning gives its glyphs different vertical offsets.',
-            '        let cluster_runs: Vec<_> = self',
-            '            .glyphs',
-            '            .all()',
-            '            .chunk_by(|left, right| left.range == right.range)',
-            '            .flat_map(|cluster| {',
-            '                let baseline = cluster',
-            '                    .iter()',
-            '                    .find(|glyph| !glyph.x_advance.is_zero())',
-            '                    .unwrap_or(&cluster[0])',
-            '                    .y_offset;',
-            '                cluster.iter().map(move |glyph| (glyph, baseline))',
-            '            })',
-            '            .collect();',
-            '',
-            '        let mut i = 0;',
-            '        for ((font, baseline, glyph_size), group) in cluster_runs',
-            '            .group_by_key(|(glyph, cluster_baseline)| {',
-            '                (glyph.font.clone(), *cluster_baseline, glyph.size)',
-            '            })',
-            '        {',
-            '            let mut range = group[0].0.range.clone();',
-            '            for (glyph, _) in group {'
-          ) -join ([char]10)
-          $shaping = Replace-Once $shaping $oldBlock $newBlock 'cluster grouping'
-          $shaping = Replace-Once $shaping 'let pos = Point::new(offset, top + shift - y_offset.at(size));' 'let pos = Point::new(offset, top + shift - baseline.at(size));' 'cluster baseline positioning'
-          $shaping = Replace-Once $shaping '.map(|shaped: &ShapedGlyph| {' '.map(|&(shaped, _)| {' 'cluster glyph iteration'
-          $oldOffset = @(
-            '                        x_offset,',
-            '                        y_advance: Em::zero(),',
-            '                        y_offset: Em::zero(),'
-          ) -join ([char]10)
-          $newOffset = @(
-            '                        x_offset,',
-            '                        y_advance: Em::zero(),',
-            '                        // Position each mark relative to its cluster baseline.',
-            '                        y_offset: Em::from_abs(',
-            '                            (shaped.y_offset - baseline).at(size),',
-            '                            glyph_size,',
-            '                        ),'
-          ) -join ([char]10)
-          $shaping = Replace-Once $shaping $oldOffset $newOffset 'cluster-relative glyph offset'
-
-          if ($shaping.Contains('group_by_key(|g| (g.font.clone(), g.y_offset, g.size))')) {
-            throw 'The original split-by-mark-offset grouping is still present.'
-          }
-          if (-not $shaping.Contains('chunk_by(|left, right| left.range == right.range)')) {
-            throw 'The cluster-preserving grouping was not written.'
-          }
-          [System.IO.File]::WriteAllText($shapingPath, $shaping, [System.Text.UTF8Encoding]::new($false))
-          Write-Host 'Applied and verified the Bengali cluster-preserving Typst source transformation.'
+          # Bengali cluster shaping is intentionally disabled; compile upstream unchanged.
           Push-Location $engineSource
           cargo build --locked --release --package typst-cli
-          if ($LASTEXITCODE -ne 0) { throw 'Patched Typsastra Typst CLI build failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Unmodified Typst CLI build failed' }
           Pop-Location
           $typst = Join-Path $engineSource 'target\release\typst.exe'
-          if (-not (Test-Path $typst)) { throw 'Patched typst.exe was not produced' }
+          if (-not (Test-Path $typst)) { throw 'typst.exe was not produced' }
           $version = (& $typst --version | Out-String)
-          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.15\.1') { throw "Unexpected patched Typst version: $version" }
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.15\.1') { throw "Unexpected Typst version: $version" }
           $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
           New-Item -ItemType Directory -Force -Path $resource | Out-Null
           Copy-Item $typst (Join-Path $resource 'typst.exe') -Force
           Copy-Item (Join-Path $engineSource 'LICENSE') (Join-Path $resource 'LICENSE') -Force
           $metadata = [ordered]@{
             schemaVersion = 1
-            name = 'Typsastra Enhanced Unicode Engine'
-            version = '0.4.1-jan.1'
+            name = 'Jan Vector PDF Engine'
+            version = '0.4.2-jan.0'
             typstVersion = '0.15.1'
             target = 'x86_64-pc-windows-msvc'
             executable = 'typst.exe'
@@ -266,24 +192,24 @@ jobs:
             typstCommit = 'e3a60d5aa897d718b465efc3de0031c7d74efb3b'
             krillaRepository = 'Sovichea/krilla'
             krillaCommit = 'bb0873416484587814b9ecb682e262056f8effe2'
-            typstPatchRepository = 'Akib-du/jan'
-            typstPatch = 'keep-clusters-in-one-text-item-v1'
+            typstPatch = 'disabled'
+            textMode = 'english-only'
             license = 'Apache-2.0'
           }
           $metadata | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $resource 'ENGINE_RELEASE.json') -Encoding utf8
-          Write-Host "Staged patched engine: $(& $typst --version)"
+          Write-Host "Staged unmodified vector engine: $(& $typst --version)"
 
-      - name: Test Typst vector PDF and Bengali text extraction
+      - name: Test English vector PDF and text extraction
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
           $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
           $typst = Join-Path $resource 'typst.exe'
-          if (-not (Test-Path $typst)) { throw 'The bundled patched Typst CLI is missing' }
+          if (-not (Test-Path $typst)) { throw 'The bundled Typst CLI is missing' }
           if (-not (Test-Path (Join-Path $resource 'LICENSE'))) { throw 'The bundled Apache-2.0 LICENSE was not found' }
           $metadata = Get-Content -Raw (Join-Path $resource 'ENGINE_RELEASE.json') | ConvertFrom-Json
-          if ($metadata.version -ne '0.4.1-jan.1' -or $metadata.typstPatch -ne 'keep-clusters-in-one-text-item-v1') { throw 'Patched PDF engine manifest does not identify the Bengali cluster fix' }
+          if ($metadata.version -ne '0.4.2-jan.0' -or $metadata.typstPatch -ne 'disabled' -or $metadata.textMode -ne 'english-only') { throw 'PDF engine manifest does not identify the unpatched English-only build' }
           New-Item -ItemType Directory -Force -Path $root | Out-Null
           $source = Join-Path $root 'vector-test.typ'
           $svg = Join-Path $root 'chart.svg'
@@ -298,17 +224,16 @@ jobs:
           '@ | Set-Content -Path $svg -Encoding utf8
           @'
           #set page(paper: "a4", margin: 20mm)
-          #set text(font: "Nirmala UI", size: 11pt, lang: "bn", region: "BD")
+          #set text(font: "Arial", size: 11pt, lang: "en")
           = Vector PDF verification
           This sentence must remain selectable: Selectable vector text.
-          #strong[বাংলা] অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র, প্র, ক্র, ত্র।
-          শিক্ষার্থীর নাম
+          This complete English paragraph confirms document-body extraction.
           #table(columns: 2, [Parameter], [Value], [CRS], [EPSG:32646])
           #image("chart.svg", width: 100%)
           '@ | Set-Content -Path $source -Encoding utf8
           $pdf = Join-Path $root 'vector-test.pdf'
           & $typst compile --root $root --font-path 'C:\Windows\Fonts' $source $pdf
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Patched Typst vector PDF compilation failed' }
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Typst vector PDF compilation failed' }
           python -m pip install --quiet pypdf pypdfium2
           @'
           from pypdf import PdfReader
@@ -316,30 +241,25 @@ jobs:
           import sys
 
           reader = PdfReader(sys.argv[1])
-          pypdf_text = "\n".join(page.extract_text() or "" for page in reader.pages)
           assert len(reader.pages) >= 1
-          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
+          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster page images"
 
-          # PDFium follows /ActualText, as Chromium and Edge do. pypdf is kept
-          # as a diagnostic because it reads the font ToUnicode map only.
           document = pdfium.PdfDocument(sys.argv[1])
-          pdfium_text = "\n".join(page.get_textpage().get_text_range() for page in document)
-          normalized = pdfium_text.replace("\u200b", "").replace("\ufeff", "")
-          expected = [
+          extracted = "\n".join(page.get_textpage().get_text_range() for page in document)
+          for value in [
               "Selectable vector text",
-              "বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা:",
-              "ক্ষ", "জ্ঞ", "শ্র", "প্র", "ক্র", "ত্র",
-              "শিক্ষার্থীর নাম",
-          ]
-          for value in expected:
-              assert value in normalized, f"PDFium could not extract exact sequence {value!r}: {normalized!r}"
-          assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in normalized), repr(normalized)
-          print("pypdf diagnostic:", repr(pypdf_text))
-          print("PDFium extracted:", repr(normalized))
-          print("PASS: patched vector PDF, Bengali clusters and phrase searchable in PDFium, no raster page images")
+              "complete English paragraph confirms document-body extraction",
+              "EPSG:32646",
+              "Parameter",
+              "Value",
+          ]:
+              assert value in extracted, f"PDF text extraction missed {value!r}: {extracted!r}"
+          assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in extracted), repr(extracted)
+          print("PDFium extracted:", repr(extracted))
+          print("PASS: unmodified Typst vector PDF, English text selectable/searchable, vector chart/table, no raster page images")
           '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
           python (Join-Path $root 'verify_pdf.py') $pdf
-          if ($LASTEXITCODE -ne 0) { throw 'Patched vector PDF extraction test failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'English vector PDF extraction test failed' }
 
       - name: Test managed OSGeo4W GDAL OGR PROJ GEOS runtime
         shell: pwsh

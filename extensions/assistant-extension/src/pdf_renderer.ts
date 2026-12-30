@@ -178,6 +178,9 @@ function flowSvg(labels: string[]): string {
   return '<svg xmlns="http://www.w3.org/2000/svg" width="820" height="' + height + '" viewBox="0 0 820 ' + height + '"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
 }
 export function buildTypstDocument(title: string, content: string): { source: string; images: TypstAsset[] } {
+  if (/[\\u0980-\\u09FF]/u.test(title + '\n' + content)) {
+    throw new Error('PDF export is temporarily English-only while Bengali Unicode shaping is disabled. Use DOCX for Bengali or mixed Bengali-English documents.');
+  }
   const images: TypstAsset[] = []
   let assetIndex = 0
   const addAsset = (prefix: string, mime: string, dataBase64: string): string => {
@@ -191,7 +194,7 @@ export function buildTypstDocument(title: string, content: string): { source: st
     (caption ? '#align(center)[#text(size: 8pt, fill: rgb("657583"), style: "italic")[' + typstEscape(caption) + ']]\n' : '')
   let source = [
     '#set page(paper: "a4", margin: (x: 19mm, top: 24mm, bottom: 22mm))',
-    '#set text(font: ("Nirmala UI", "Noto Sans Bengali", "Vrinda", "Arial"), size: 10pt, lang: "bn", region: "BD", fill: rgb("283846"))',
+    '#set text(font: "Arial", size: 10pt, lang: "en", fill: rgb("283846"))',
     '#set par(justify: true, leading: 0.68em, spacing: 0.72em)',
     '#set heading(numbering: none)',
     '#set list(marker: "•", indent: 16pt, body-indent: 5pt)',

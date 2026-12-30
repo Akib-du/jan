@@ -1,5 +1,5 @@
 //! Native Typst PDF backend for vector-first, searchable documents.
-//! The patched Typsastra Enhanced Unicode CLI is bundled with the Windows MSI and installed into app data on demand.
+//! The unmodified Typst CLI is bundled with the Windows MSI for English-only vector PDF output.
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
@@ -12,9 +12,8 @@ use tauri::{AppHandle, Manager, Runtime};
 use uuid::Uuid;
 
 const TYPST_VERSION: &str = "0.15.1";
-const ENHANCED_ENGINE_VERSION: &str = "0.4.1-jan.1";
-const TYPOGRAPHY_PATCH_VERSION: &str = "keep-clusters-in-one-text-item-v1";
-const TYPOGRAPHY_PATCH_REPOSITORY: &str = "Akib-du/jan";
+const ENGINE_VERSION: &str = "0.4.2-jan.0";
+const ENGINE_NAME: &str = "Jan Vector PDF Engine";
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -27,7 +26,7 @@ pub struct EmbeddedImage {
 
 fn engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     crate::core::app::commands::get_jan_data_folder_path(app.clone())
-        .join("document-engine").join(format!("typsastra-enhanced-{ENHANCED_ENGINE_VERSION}"))
+        .join("document-engine").join(format!("typst-vector-{ENGINE_VERSION}"))
 }
 
 fn bundled_engine_root<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
@@ -62,8 +61,8 @@ fn engine_package_ready(root: &Path) -> bool {
     };
     let field = |key: &str| manifest.get(key).and_then(serde_json::Value::as_str);
     manifest.get("schemaVersion").and_then(serde_json::Value::as_u64) == Some(1)
-        && field("name") == Some("Typsastra Enhanced Unicode Engine")
-        && field("version") == Some(ENHANCED_ENGINE_VERSION)
+        && field("name") == Some(ENGINE_NAME)
+        && field("version") == Some(ENGINE_VERSION)
         && field("typstVersion") == Some(TYPST_VERSION)
         && field("target") == Some("x86_64-pc-windows-msvc")
         && field("executable") == Some("typst.exe")
@@ -71,8 +70,8 @@ fn engine_package_ready(root: &Path) -> bool {
         && field("typstCommit") == Some("e3a60d5aa897d718b465efc3de0031c7d74efb3b")
         && field("krillaRepository") == Some("Sovichea/krilla")
         && field("krillaCommit") == Some("bb0873416484587814b9ecb682e262056f8effe2")
-        && field("typstPatchRepository") == Some(TYPOGRAPHY_PATCH_REPOSITORY)
-        && field("typstPatch") == Some(TYPOGRAPHY_PATCH_VERSION)
+        && field("typstPatch") == Some("disabled")
+        && field("textMode") == Some("english-only")
         && field("license") == Some("Apache-2.0")
 }
 
@@ -81,15 +80,17 @@ pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::
     let root = active_engine_root(&app_handle);
     let exe = root.join("typst.exe");
     json!({
-        "engine": "Typsastra Enhanced Unicode",
-        "engineVersion": ENHANCED_ENGINE_VERSION,
+        "engine": ENGINE_NAME,
+        "engineVersion": ENGINE_VERSION,
         "typstVersion": TYPST_VERSION,
         "license": "Apache-2.0",
-        "source": "Sovichea/typst 0.15.1 + Jan complex-cluster PDF patch + Sovichea/krilla logical Unicode",
+        "source": "Sovichea/typst 0.15.1 unmodified source; Bengali PDF patch disabled",
         "available": engine_package_ready(&root),
         "bundled": bundled_engine_root(&app_handle).is_some_and(|path| engine_package_ready(&path)),
         "executable": exe.to_string_lossy(),
-        "purpose": "Vector PDF output with cluster-preserving searchable/selectable Unicode text for complex scripts."
+        "textMode": "english-only",
+        "patch": "disabled",
+        "purpose": "Selectable/searchable English vector text, tables and graphics. Bengali PDF shaping is temporarily disabled."
     })
 }
 
@@ -98,13 +99,13 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
     #[cfg(not(windows))]
     {
         let _ = app_handle;
-        Err("The Typsastra Enhanced Unicode PDF runtime currently supports Windows x64.".into())
+        Err("The Jan Vector PDF Engine currently supports Windows x64.".into())
     }
     #[cfg(windows)]
     {
         let bundled = bundled_engine_root(&app_handle)
             .filter(|path| engine_package_ready(path))
-            .ok_or_else(|| "The patched Jan PDF engine is missing from the application resources. Reinstall the MSI package.".to_string())?;
+            .ok_or_else(|| "The bundled Jan Vector PDF Engine is missing from the application resources. Reinstall the MSI package.".to_string())?;
         let root = engine_root(&app_handle);
         let bundled_for_task = bundled.clone();
         let root_for_task = root.clone();
@@ -121,22 +122,22 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
                 return Err("The bundled enhanced Typst executable failed its version check.".into());
             }
             Ok::<(), String>(())
-        }).await.map_err(|e| format!("Typsastra installation task failed: {e}"))??;
+        }).await.map_err(|e| format!("Jan PDF engine installation task failed: {e}"))??;
 
         if !engine_package_ready(&root) {
-            return Err("The installed Jan PDF engine failed its license, patch, or source-manifest verification.".into());
+            return Err("The installed Jan Vector PDF Engine failed its license or source-manifest verification.".into());
         }
 
         Ok(json!({
-            "engine": "Jan Typsastra Enhanced Unicode",
-            "engineVersion": ENHANCED_ENGINE_VERSION,
+            "engine": ENGINE_NAME,
+            "engineVersion": ENGINE_VERSION,
             "typstVersion": TYPST_VERSION,
             "license": "Apache-2.0",
-            "source": "Sovichea/typst 0.15.1 + Jan complex-cluster PDF patch + Sovichea/krilla logical Unicode",
+            "source": "Sovichea/typst 0.15.1 unmodified source; Bengali PDF patch disabled",
             "available": true,
             "bundled": true,
             "executable": executable(&app_handle).to_string_lossy(),
-            "message": "The bundled patched PDF engine was installed and verified. It preserves shaped clusters as one logical PDF text item."
+            "message": "The bundled English-only vector PDF engine was installed and verified."
         }))
     }
 }
@@ -157,13 +158,16 @@ pub async fn render_typst_pdf<R: Runtime>(
     if source.is_empty() || source.len() > MAX_SOURCE_BYTES {
         return Err("Typst source is empty or exceeds the 8 MB safety limit.".into());
     }
+    if source.chars().any(|ch| ('\u{0980}'..='\u{09FF}').contains(&ch)) {
+        return Err("PDF export is temporarily English-only while Bengali Unicode shaping is disabled. Use DOCX for Bengali or mixed Bengali-English documents.".into());
+    }
     if images.len() > 64 {
         return Err("A maximum of 64 embedded document images is allowed.".into());
     }
     let root = active_engine_root(&app_handle);
     let exe = root.join("typst.exe");
     if !engine_package_ready(&root) {
-        return Err("The Typsastra Enhanced Unicode PDF engine is missing or incomplete. Check get_jan_pdf_engine_status and ask the user before calling download_jan_pdf_engine.".into());
+        return Err("The Jan Vector PDF Engine is missing or incomplete. Check get_jan_pdf_engine_status and ask the user to reinstall the Windows MSI.".into());
     }
     let work = crate::core::app::commands::get_jan_data_folder_path(app_handle)
         .join("generated-documents").join(".typst-work").join(Uuid::new_v4().to_string());
@@ -228,8 +232,8 @@ mod tests {
             root.join("ENGINE_RELEASE.json"),
             serde_json::to_vec(&serde_json::json!({
                 "schemaVersion": 1,
-                "name": "Typsastra Enhanced Unicode Engine",
-                "version": ENHANCED_ENGINE_VERSION,
+                "name": ENGINE_NAME,
+                "version": ENGINE_VERSION,
                 "target": "x86_64-pc-windows-msvc",
                 "executable": "typst.exe",
                 "typstVersion": TYPST_VERSION,
@@ -237,8 +241,8 @@ mod tests {
                 "typstCommit": "e3a60d5aa897d718b465efc3de0031c7d74efb3b",
                 "krillaRepository": "Sovichea/krilla",
                 "krillaCommit": "bb0873416484587814b9ecb682e262056f8effe2",
-                "typstPatchRepository": TYPOGRAPHY_PATCH_REPOSITORY,
-                "typstPatch": TYPOGRAPHY_PATCH_VERSION,
+                "typstPatch": "disabled",
+                "textMode": "english-only",
                 "license": "Apache-2.0"
             }))
             .expect("serialize source manifest"),
@@ -256,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn pinned_enhanced_unicode_package_is_ready() {
+    fn pinned_english_vector_package_is_ready() {
         let root = temp_engine_root("valid");
         write_valid_package(&root);
         assert!(engine_package_ready(&root));

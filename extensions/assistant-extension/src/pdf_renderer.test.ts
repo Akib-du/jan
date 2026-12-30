@@ -2,23 +2,30 @@ import { describe, expect, it } from 'vitest'
 import { buildTypstDocument } from './pdf_renderer'
 
 describe('Typst vector PDF source generation', () => {
-  it('preserves Bengali text, headings, tables, and escapes Typst control characters', () => {
-    const result = buildTypstDocument('বাংলা রিপোর্ট', [
-      '# পরিচিতি',
-      'বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র। Literal #tag, $value and [brackets].',
+  it('generates English vector-PDF source with headings, tables, and escaped Typst control characters', () => {
+    const result = buildTypstDocument('Academic report', [
+      '# Introduction',
+      'English text remains selectable. Literal #tag, $value and [brackets].',
       '',
       '| Parameter | Value |',
       '| --- | --- |',
       '| CRS | EPSG:32646 |',
     ].join('\n'))
-    expect(result.source).toContain('বাংলা রিপোর্ট')
-    expect(result.source).toContain('বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা')
+    expect(result.source).toContain('Academic report')
+    expect(result.source).toContain('English text remains selectable.')
     expect(result.source).toContain('\\#tag')
     expect(result.source).toContain('\\$value')
     expect(result.source).toContain('\\[brackets\\]')
     expect(result.source).toContain('#heading(level: 1)')
     expect(result.source).toContain('#table(columns: 2')
+    expect(result.source).toContain('font: "Arial"')
+    expect(result.source).toContain('lang: "en"')
     expect(result.images).toHaveLength(0)
+  })
+
+  it('rejects Bengali PDF text while the complex-script patch is disabled', () => {
+    expect(() => buildTypstDocument('বাংলা রিপোর্ট', 'English body')).toThrow(/English-only/)
+    expect(() => buildTypstDocument('English report', 'বাংলা অক্ষর')).toThrow(/Use DOCX/)
   })
 
   it('keeps charts and flow diagrams as SVG assets and preserves supplied figures', () => {
