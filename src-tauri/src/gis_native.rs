@@ -109,7 +109,7 @@ pub async fn install_gis_native_engine<R: Runtime>(app_handle: AppHandle<R>) -> 
                 .arg("-R").arg(&root_for_task)
                 .arg("-l").arg(&cache_for_task)
                 .arg("-s").arg(OSGEO4W_SITE)
-                .arg("-P").arg("gdal,grass")
+                .arg("-P").arg("gdal,proj,geos,grass")
                 .output()
                 .map_err(|e| format!("Could not launch OSGeo4W setup: {e}"))?;
             if !output.status.success() {
