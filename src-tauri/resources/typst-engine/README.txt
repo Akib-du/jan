@@ -1,0 +1,1 @@
+The Windows MSI workflow stages the pinned, unmodified Typst CLI and its release manifest in this directory before packaging. This placeholder keeps Tauri resource glob validation working in CI and development builds. A real PDF engine is not supplied by this file.
