@@ -197,8 +197,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/artifacts': typeof ArtifactsRoute
   '/gis': typeof GISRoute
-  '/gis': typeof GISRoute
-  '/gis': typeof GISRoute
   '/logs': typeof LogsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
@@ -230,6 +228,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/artifacts': typeof ArtifactsRoute
+  '/gis': typeof GISRoute
   '/logs': typeof LogsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
@@ -261,6 +260,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/artifacts': typeof ArtifactsRoute
+  '/gis': typeof GISRoute
   '/logs': typeof LogsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
@@ -294,8 +294,6 @@ export interface FileRouteTypes {
     | '/'
     | '/artifacts'
     | '/gis'
-    | '/gis'
-    | '/gis'
     | '/logs'
     | '/system-monitor'
     | '/cowork/$sessionId'
@@ -327,6 +325,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/artifacts'
+    | '/gis'
     | '/logs'
     | '/system-monitor'
     | '/cowork/$sessionId'
@@ -357,6 +356,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/artifacts'
+    | '/gis'
     | '/logs'
     | '/system-monitor'
     | '/cowork/$sessionId'
@@ -434,6 +434,13 @@ declare module '@tanstack/react-router' {
       parentRoute: typeof rootRouteImport
     }
     '/artifacts': {
+    '/gis': {
+      id: '/gis'
+      path: '/gis'
+      fullPath: '/gis'
+      preLoaderRoute: typeof GISRouteImport
+      parentRoute: typeof rootRouteImport
+    }
       id: '/artifacts'
       path: '/artifacts'
       fullPath: '/artifacts'
