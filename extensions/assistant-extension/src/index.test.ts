@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -328,7 +328,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -340,7 +340,7 @@ describe('migrations', () => {
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_native_tool')
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 
   it('adds document length and completeness rules to version-11 stock prompts', async () => {
@@ -350,7 +350,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
     expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 
   it('upgrades saved version-12 GIS prompts to the managed GDAL/OGR/PROJ engine', async () => {
@@ -371,12 +371,27 @@ describe('migrations', () => {
     expect(migrated).toContain('run_jan_gis_native_tool')
     expect(migrated).toContain('GDAL/OGR, PROJ, GEOS')
     expect(migrated).not.toContain('approximately 15 MB')
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
+  })
+
+  it('upgrades saved version-13 PDF prompts to vector Typst generation', async () => {
+    const defaults = await defaultAssistant()
+    const vectorText = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    const oldText = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
+    seedAssistant('legacy-vector-pdf', { id: 'legacy-vector-pdf', instructions: defaults.instructions.replace(vectorText, oldText) })
+    files.set(VERSION_FILE, '13')
+    await activated()
+    const migrated = readAssistant('legacy-vector-pdf').instructions
+    expect(migrated).toContain('get_jan_pdf_engine_status')
+    expect(migrated).toContain('download_jan_pdf_engine')
+    expect(migrated).toContain('selectable/searchable text')
+    expect(migrated).not.toContain('desktop WebView complex-script shaping')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '13')
+    files.set(VERSION_FILE, '14')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -391,6 +406,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('13')
+    expect(files.get(VERSION_FILE)).toBe('14')
   })
 })
