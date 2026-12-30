@@ -5,6 +5,7 @@ import {
   type MCPToolCallResult,
 } from '@janhq/core'
 import { invoke } from '@tauri-apps/api/core'
+import { renderAcademicPdf } from './pdf_renderer'
 
 type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string }
 type ZipFile = { name: string; data: Uint8Array }
@@ -16,7 +17,7 @@ function object(value: unknown): Record<string, unknown> | undefined {
 
 function parseArgs(value: unknown): Args | undefined {
   const v = object(value)
-  if (!v || typeof v.content !== 'string' || !v.content.trim() || v.content.length > 500_000) return
+  if (!v || typeof v.content !== 'string' || !v.content.trim() || v.content.length > 8_000_000) return
   if (!['pdf', 'docx', 'xlsx', 'pptx'].includes(String(v.format))) return
   return {
     format: v.format as Args['format'],
@@ -198,76 +199,8 @@ function pptx(title: string, content: string): string {
   return zip(files)
 }
 
-function pdf(title: string, content: string): string {
-  const clean = (value: string) => {
-    if (/[^\x09\x0A\x0D\x20-\x7E]/.test(value)) throw new Error('This PDF renderer currently supports English/Latin text. For Bengali, choose DOCX; Jan formats it with a Bengali-capable font fallback.')
-    return value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
-  }
-  type Line = { text: string; kind: 'heading' | 'body' | 'bullet' | 'blank' }
-  const lines: Line[] = []
-  for (const raw of content.replace(/\r/g, '').split('\n')) {
-    if (!raw.trim()) { lines.push({ text: '', kind: 'blank' }); continue }
-    const heading = /^(#{1,3})\s+(.+)/.exec(raw)
-    if (heading) { lines.push({ text: heading[2], kind: 'heading' }); continue }
-    const bullet = /^[-*]\s+(.+)/.exec(raw)
-    const numbered = /^(\d+[.)])\s+(.+)/.exec(raw)
-    const text = bullet ? '-  ' + bullet[1] : numbered ? numbered[1] + '  ' + numbered[2] : raw
-    const kind = bullet || numbered ? 'bullet' : 'body'
-    for (let i = 0; i < text.length; i += 88) lines.push({ text: text.slice(i, i + 88), kind })
-  }
-  const pages: Line[][] = []
-  let page: Line[] = []
-  let used = 0
-  for (const line of lines) {
-    const height = line.kind === 'heading' ? 28 : line.kind === 'blank' ? 9 : 19
-    if (used + height > 600 && page.length) { pages.push(page); page = []; used = 0 }
-    page.push(line); used += height
-  }
-  if (page.length || pages.length === 0) pages.push(page)
-  const objects: string[] = []
-  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>'
-  objects[2] = `<< /Type /Pages /Kids [${pages.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}] /Count ${pages.length} >>`
-  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
-  objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
-  pages.forEach((pageLines, i) => {
-    const commands = [
-      'q 0.09 0.20 0.30 rg 0 720 595 122 re f Q',
-      'q 0.06 0.55 0.55 rg 0 714 595 6 re f Q',
-      'BT /F2 22 Tf 1 1 1 rg 48 790 Td (' + clean(title.slice(0, 70)) + ') Tj ET',
-      'BT /F1 8 Tf 0.86 0.91 0.94 rg 50 758 Td (JAN  /  ACADEMIC DOCUMENT) Tj ET',
-    ]
-    let y = 680
-    for (const line of pageLines) {
-      if (line.kind === 'blank') { y -= 9; continue }
-      if (line.kind === 'heading') {
-        y -= 8
-        commands.push('q 0.06 0.42 0.45 rg 48 ' + (y - 5) + ' 3 17 re f Q')
-        commands.push('BT /F2 13 Tf 0.09 0.20 0.30 rg 60 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
-        y -= 20
-      } else if (line.kind === 'bullet') {
-        commands.push('BT /F1 9 Tf 0.06 0.42 0.45 rg 62 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
-        y -= 17
-      } else {
-        commands.push('BT /F1 9 Tf 0.18 0.23 0.28 rg 52 ' + y + ' Td (' + clean(line.text) + ') Tj ET')
-        y -= 17
-      }
-    }
-    commands.push('q 0.83 0.88 0.90 RG 0.7 w 48 42 m 547 42 l S Q')
-    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 48 27 Td (JAN  /  DOCUMENT GENERATOR) Tj ET')
-    commands.push('BT /F1 8 Tf 0.42 0.49 0.53 rg 520 27 Td (' + (i + 1) + ' / ' + pages.length + ') Tj ET')
-    const stream = commands.join('\n')
-    const contentId = 6 + i * 2
-    objects[5 + i * 2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
-    objects[contentId] = `<< /Length ${new TextEncoder().encode(stream).length} >>\nstream\n${stream}\nendstream`
-  })
-  let output = '%PDF-1.4\n'
-  const offsets = [0]
-  for (let i = 1; i < objects.length; i++) { offsets[i] = new TextEncoder().encode(output).length; output += `${i} 0 obj\n${objects[i]}\nendobj\n` }
-  const xref = new TextEncoder().encode(output).length
-  output += `xref\n0 ${objects.length}\n0000000000 65535 f \n`
-  for (let i = 1; i < objects.length; i++) output += String(offsets[i]).padStart(10, '0') + ' 00000 n \n'
-  output += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
-  return base64(new TextEncoder().encode(output))
+async function pdf(title: string, content: string): Promise<string> {
+  return base64(await renderAcademicPdf(title, content))
 }
 
 async function generateDocument(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
@@ -281,7 +214,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
     const filename = safeName(args.filename?.trim() || title, args.format)
     let contentBase64: string
     switch (args.format) {
-      case 'pdf': contentBase64 = pdf(title, args.content); break
+      case 'pdf': contentBase64 = await pdf(title, args.content); break
       case 'docx': contentBase64 = docx(title, args.content); break
       case 'xlsx': contentBase64 = xlsx(title, args.content); break
       case 'pptx': contentBase64 = pptx(title, args.content); break
@@ -298,14 +231,14 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
 export function registerDocumentGenerationTool(ctx: InternalExtensionContext): void {
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Design documents rather than dumping plain text: use an editorial title treatment, restrained navy/teal/stone palette, generous margins, clear typographic hierarchy, readable line length, consistent paragraph rhythm, elegant section dividers, styled lists, and well-aligned tables when the content calls for them. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For Bengali or mixed Bengali-English text, create DOCX and explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata; preserve Unicode exactly and never replace Bengali characters with empty squares. The built-in PDF renderer is Latin-only, so do not route Bengali text to PDF; explain that DOCX is the supported Bengali format. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
+    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the PDF renderer creates styled tables, pagination, page numbers, and high-resolution pages. Bengali and mixed Bengali-English are supported in PDF through the desktop WebView's complex-script text shaping and the Nirmala UI/Noto Sans Bengali/Vrinda font fallback; preserve Bengali Unicode exactly. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, and pie. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
         format: { type: 'string', enum: ['pdf', 'docx', 'xlsx', 'pptx'], description: 'Output format.' },
         title: { type: 'string', description: 'Document title.' },
         filename: { type: 'string', description: 'Optional output filename.' },
-        content: { type: 'string', description: 'Full document body. Use Markdown headings (#, ##, ###), bullet lines and numbered lists. Preserve all Bengali Unicode text exactly. Use clear academic structure, concise section headings, tables where appropriate, captions and references when supplied.' },
+        content: { type: 'string', description: 'Full document body (up to 8 MB, including inline image data). Use Markdown headings and lists; pipe-delimited Markdown tables; fenced ```chart JSON blocks for bar/line/pie charts; fenced ```flow blocks for methodology diagrams; and Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs for maps, figures, and illustrations. Preserve Bengali Unicode exactly. Cite map/figure sources in captions when supplied.' },
       },
       required: ['format', 'content'],
     },
