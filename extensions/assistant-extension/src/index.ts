@@ -294,14 +294,18 @@ class Assistants implements AssistantService {
       if (typeof assistant.instructions !== 'string') continue
       let updated = assistant.instructions
       let changed = false
-      for (const startText of starts) {
-        const start = updated.indexOf(startText)
-        if (start < 0) continue
+      // Select the earliest legacy PDF marker. Older prompts can contain a
+      // patched-engine sentence before the later "Before PDF generation" text;
+      // replacing only the later sentence would leave that stale claim behind.
+      const positions = starts
+        .map((startText) => updated.indexOf(startText))
+        .filter((position) => position >= 0)
+      const start = positions.length > 0 ? Math.min(...positions) : -1
+      if (start >= 0) {
         const end = updated.indexOf(' For tables, use Markdown pipe tables.', start)
         if (end >= 0) {
           updated = updated.slice(0, start) + replacement + updated.slice(end)
           changed = true
-          break
         }
       }
       if (!changed && updated.includes(oldWebView)) {
