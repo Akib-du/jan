@@ -7,7 +7,7 @@ type Block =
   | { kind: 'flow'; labels: string[] }
   | { kind: 'image'; caption: string; source: string }
 type ChartSpec = {
-  type?: 'bar' | 'line' | 'pie'
+  type?: 'bar' | 'line' | 'pie' | 'scatter'
   title?: string
   data?: Array<{ label?: string; x?: string | number; value?: number; y?: number }>
 }
@@ -256,15 +256,17 @@ function drawChart(page: Page, pages: Page[], title: string, spec: ChartSpec): P
       page.ctx.font = '8px ' + FONT; page.ctx.fillStyle = TEXT
       page.ctx.fillText(wrapText(page.ctx, item.label + ': ' + item.value, 150)[0], x + 308, ly)
     })
-  } else if (type === 'line') {
+  } else if (type === 'line' || type === 'scatter') {
     const step = plotW / Math.max(1, data.length - 1)
-    page.ctx.strokeStyle = TEAL; page.ctx.lineWidth = 2; page.ctx.beginPath()
-    data.forEach((item, index) => {
-      const px = x + 38 + index * step
-      const py = top + plotH - (item.value / max) * (plotH - 8)
-      if (index === 0) page.ctx.moveTo(px, py); else page.ctx.lineTo(px, py)
-    })
-    page.ctx.stroke()
+    if (type === 'line') {
+      page.ctx.strokeStyle = TEAL; page.ctx.lineWidth = 2; page.ctx.beginPath()
+      data.forEach((item, index) => {
+        const px = x + 38 + index * step
+        const py = top + plotH - (item.value / max) * (plotH - 8)
+        if (index === 0) page.ctx.moveTo(px, py); else page.ctx.lineTo(px, py)
+      })
+      page.ctx.stroke()
+    }
     data.forEach((item, index) => {
       const px = x + 38 + index * step
       const py = top + plotH - (item.value / max) * (plotH - 8)
