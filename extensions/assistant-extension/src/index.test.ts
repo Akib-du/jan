@@ -384,7 +384,7 @@ describe('migrations', () => {
   it('adds native raster thematic map routing to saved version-18 GIS prompts', async () => {
     const defaults = await defaultAssistant()
     const oldInstructions = defaults.instructions.replace(
-      /\\n\\nRASTER THEMATIC MAPS:[\\s\\S]*?(?=\\n\\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
+      /\n\nRASTER THEMATIC MAPS:[\s\S]*?(?=\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/
       ''
     )
     seedAssistant('legacy-raster-map', { id: 'legacy-raster-map', instructions: oldInstructions })
