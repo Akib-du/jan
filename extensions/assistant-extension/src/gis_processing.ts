@@ -133,7 +133,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
   register(
     ctx,
     'download_jan_gis_engine',
-    'Install Jan’s optional GIS processing engine after the user explicitly approves the download. Downloads the official Windows x64 WhiteboxTools archive (about 15 MB), verifies its SHA-256 checksum, and extracts it into Jan’s own application data folder. Do not call without user permission.',
+    'Install Jan’s optional GIS processing engine after the user explicitly approves the download. Downloads the official Windows x64 WhiteboxTools archive, verifies its SHA-256 checksum, and extracts it into Jan’s own application data folder. Do not call without user permission.',
     {},
     [],
     () => downloadEngine(ctx)

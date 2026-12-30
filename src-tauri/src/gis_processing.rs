@@ -234,14 +234,22 @@ pub fn gis_tool_help<R: Runtime>(app_handle: AppHandle<R>, tool_name: String) ->
 }
 
 fn is_path_parameter(key: &str) -> bool {
-    matches!(key.to_ascii_lowercase().as_str(),
+    let key = key.to_ascii_lowercase();
+    matches!(key.as_str(),
         "input" | "input1" | "input2" | "input_file" | "input_raster" |
         "input_vector" | "dem" | "streams" | "pour_pts" | "points" |
         "vector" | "raster" | "source" | "overlay" | "mask" | "base" |
         "stream" | "flow_accumulation" | "flow_pointer" | "weights" |
         "predictors" | "training" | "reference" | "clip" | "polygons" |
         "lines" | "outlet_pts" | "streams_file" | "destination"
-    )
+    ) || key.ends_with("_file")
+      || key.ends_with("_raster")
+      || key.ends_with("_vector")
+      || key.ends_with("_shapefile")
+      || key.ends_with("_pts")
+      || key.ends_with("_dem")
+      || key.ends_with("_mask")
+      || key.ends_with("_lidar")
 }
 
 fn is_output_parameter(key: &str) -> bool {
@@ -338,8 +346,10 @@ fn run_tool_blocking<R: Runtime>(app: AppHandle<R>, tool_name: String, parameter
             outputs.push(path);
             continue;
         }
-        if is_path_parameter(key) {
-            let value = value.as_str().ok_or_else(|| format!("GIS input parameter '{key}' must be a file path string."))?;
+        let string_value = value.as_str();
+        let looks_like_path = string_value.is_some_and(|text| Path::new(text).is_absolute());
+        if is_path_parameter(key) || looks_like_path {
+            let value = string_value.ok_or_else(|| format!("GIS input parameter '{key}' must be a file path string."))?;
             let canonical = validate_and_resolve_input(&app, value)?;
             input_paths.push(canonical.to_string_lossy().into_owned());
             args.push(format!("--{key}={}", canonical.to_string_lossy()));
