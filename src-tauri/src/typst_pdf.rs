@@ -236,3 +236,72 @@ pub async fn render_typst_pdf<R: Runtime>(
     let _ = fs::remove_dir_all(&work);
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_engine_root(label: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("jan-typst-{label}-{}", Uuid::new_v4()))
+    }
+
+    fn write_valid_package(root: &Path) {
+        fs::create_dir_all(root).expect("create fixture engine root");
+        fs::write(root.join("typst.exe"), b"test executable").expect("write executable");
+        fs::write(root.join("LICENSE"), b"Apache License").expect("write license");
+        fs::write(
+            root.join("ENGINE_RELEASE.json"),
+            serde_json::to_vec(&json!({
+                "name": "Typsastra Enhanced Unicode Engine",
+                "version": ENHANCED_ENGINE_VERSION,
+                "target": "x86_64-pc-windows-msvc",
+                "executable": "typst.exe",
+                "typstVersion": TYPST_VERSION,
+                "typstRepository": "Sovichea/typst",
+                "typstCommit": "ed70c365edc912efd0f30cbce8ddbbbc0551243e",
+                "krillaRepository": "Sovichea/krilla",
+                "krillaCommit": "0cf4da659c6bae966fcec71e26d6d937185c95c9",
+                "license": "Apache-2.0"
+            }))
+            .expect("serialize source manifest"),
+        )
+        .expect("write source manifest");
+    }
+
+    #[test]
+    fn incomplete_pdf_engine_package_is_not_ready() {
+        let root = temp_engine_root("incomplete");
+        fs::create_dir_all(&root).expect("create fixture engine root");
+        fs::write(root.join("typst.exe"), b"test executable").expect("write executable");
+        assert!(!engine_package_ready(&root));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pinned_enhanced_unicode_package_is_ready() {
+        let root = temp_engine_root("valid");
+        write_valid_package(&root);
+        assert!(engine_package_ready(&root));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn package_with_unexpected_source_revision_is_not_ready() {
+        let root = temp_engine_root("wrong-source");
+        write_valid_package(&root);
+        let manifest_path = root.join("ENGINE_RELEASE.json");
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &fs::read(&manifest_path).expect("read source manifest"),
+        )
+        .expect("parse source manifest");
+        let mut manifest = manifest;
+        manifest["typstCommit"] = json!("0000000000000000000000000000000000000000");
+        fs::write(
+            &manifest_path,
+            serde_json::to_vec(&manifest).expect("serialize changed manifest"),
+        )
+        .expect("write changed source manifest");
+        assert!(!engine_package_ready(&root));
+        let _ = fs::remove_dir_all(root);
+    }
+}
