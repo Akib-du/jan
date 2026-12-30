@@ -7,7 +7,7 @@ import {
 import { invoke } from '@tauri-apps/api/core'
 import { renderAcademicPdf } from './pdf_renderer'
 
-type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string }
+type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string; target_word_count?: number }
 type ZipFile = { name: string; data: Uint8Array }
 type JsonObject = Record<string, unknown>
 
@@ -20,12 +20,25 @@ function parseArgs(value: unknown): Args | undefined {
   const v = object(value)
   if (!v || typeof v.content !== 'string' || !v.content.trim() || v.content.length > 8_000_000) return
   if (!['pdf', 'docx', 'xlsx', 'pptx'].includes(String(v.format))) return
+  if (v.target_word_count !== undefined &&
+      (typeof v.target_word_count !== 'number' || !Number.isInteger(v.target_word_count) ||
+       v.target_word_count < 1 || v.target_word_count > 100000)) return
   return {
     format: v.format as Args['format'],
     title: typeof v.title === 'string' ? v.title.slice(0, 180) : undefined,
     filename: typeof v.filename === 'string' ? v.filename.slice(0, 140) : undefined,
     content: v.content,
+    target_word_count: typeof v.target_word_count === 'number' ? v.target_word_count : undefined,
   }
+}
+
+export function countDocumentWords(content: string): number {
+  const body = content
+    .replace(/```[\\s\\S]*?```/g, ' ')
+    .replace(/^#{1,6}\\s*(?:references|bibliography)\\s*$[\\s\\S]*/gim, ' ')
+    .replace(/^#{1,6}\\s+.*$/gm, ' ')
+    .replace(/https?:\\/\\/\\S+/g, ' ')
+  return body.match(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:['’.-][\\p{L}\\p{M}\\p{N}]+)*/gu)?.length ?? 0
 }
 
 function safeName(value: string, ext: string): string {
@@ -269,6 +282,17 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
     return { error: message, content: [{ type: 'text', text: message }] }
   }
   try {
+    if (args.target_word_count !== undefined) {
+      const actual = countDocumentWords(args.content)
+      const minimum = Math.ceil(args.target_word_count * 0.95)
+      const maximum = Math.floor(args.target_word_count * 1.05)
+      if (actual < minimum || actual > maximum) {
+        const message = 'Document body contains ' + actual + ' words; requested ' +
+          args.target_word_count + ' (acceptable range ' + minimum + '–' + maximum +
+          '). Expand or revise the content before generating the file.'
+        return { error: message, content: [{ type: 'text', text: message }] }
+      }
+    }
     const title = args.title?.trim() || 'Untitled document'
     const filename = safeName(args.filename?.trim() || title, args.format)
     let contentBase64: string
@@ -342,7 +366,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
 
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. If the user specifies a word count or minimum length, keep the generated content close to that target; retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the native Typst engine creates a vector-first, paginated PDF with selectable/searchable text and vector tables, charts, and flow diagrams. Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback; preserve Bengali Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If Typst is missing, explain that its optional approximately 22 MB official runtime must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
+    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. If the user specifies an exact word count, pass target_word_count with that number; the tool checks substantive body words (excluding headings and references) and rejects content outside ±5% so it must be expanded or revised before writing. Retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the native Typst engine creates a vector-first, paginated PDF with selectable/searchable text and vector tables, charts, and flow diagrams. Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback; preserve Bengali Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If Typst is missing, explain that its optional approximately 22 MB official runtime must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -350,6 +374,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
         title: { type: 'string', description: 'Document title.' },
         filename: { type: 'string', description: 'Optional output filename.' },
         content: { type: 'string', description: 'Full, unabridged document body (up to 8 MB, including inline image data); preserve every supplied section and paragraph without summarising or shortening. Use Markdown headings and lists; pipe-delimited Markdown tables; fenced ```chart JSON blocks for bar/line/pie/scatter charts; fenced ```flow blocks for methodology diagrams; and Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs for maps, figures, and illustrations. Preserve Bengali Unicode exactly. Cite map/figure sources in captions when supplied.' },
+        target_word_count: { type: 'integer', minimum: 1, maximum: 100000, description: 'Optional exact/approximate target body word count requested by the user. When supplied, generated body must be within ±5%; headings and reference lists are excluded from the count.' },
       },
       required: ['format', 'content'],
     },
