@@ -323,7 +323,8 @@ describe('migrations', () => {
   it('upgrades saved version-8 prompts to the rich Bengali PDF workflow', async () => {
     const defaults = await defaultAssistant()
     const legacyText = 'For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer.'
-    seedAssistant('legacy-pdf', { id: 'legacy-pdf', instructions: defaults.instructions.replace('PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback.', legacyText) })
+    const enhancedPdfPrompt = 'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
+    seedAssistant('legacy-pdf', { id: 'legacy-pdf', instructions: defaults.instructions.replace(enhancedPdfPrompt, legacyText) })
     files.set(VERSION_FILE, '8')
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
