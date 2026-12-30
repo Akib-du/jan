@@ -56,7 +56,8 @@ function parseBlocks(content: string): Block[] {
           else blocks.push({ kind: 'paragraph', text: '[Chart data is empty]' })
         } catch { blocks.push({ kind: 'paragraph', text: 'Chart data could not be read. Supply valid JSON in a chart code block.' }) }
       } else {
-        const chain = raw.split(/\s*(?:-->|->)\s*/).map(item => {
+        const flowText = raw.replace(/^\s*(?:flowchart|graph)\s+(?:TD|TB|LR|RL|BT)\s*\n?/i, '').replace(/\n/g, ' -> ')
+        const chain = flowText.split(/\s*(?:-->|->)\s*/).map(item => {
           const match = /^(?:[A-Za-z0-9_]+\s*)?[\[({](.*)[\])}]$/.exec(item.trim())
           return cleanMarkup(match?.[1] ?? item.replace(/^flowchart\s+(?:TD|TB|LR|RL|BT)\s*/i, '').trim())
         }).filter(Boolean)
