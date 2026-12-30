@@ -251,7 +251,14 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
     const filename = safeName(args.filename?.trim() || title, args.format)
     let contentBase64: string
     switch (args.format) {
-      case 'pdf': contentBase64 = await pdf(title, args.content); break
+      case 'pdf': {
+        const engine = await invoke<JsonObject>('typst_engine_status')
+        if (engine.available !== true) {
+          throw new Error('The native vector PDF engine is not installed. Check get_jan_pdf_engine_status, explain the optional Typst download to the user, and ask permission before calling download_jan_pdf_engine.')
+        }
+        contentBase64 = await pdf(title, args.content)
+        break
+      }
       case 'docx': contentBase64 = docx(title, args.content); break
       case 'xlsx': contentBase64 = xlsx(title, args.content); break
       case 'pptx': contentBase64 = pptx(title, args.content); break
