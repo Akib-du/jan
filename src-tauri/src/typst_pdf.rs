@@ -42,8 +42,34 @@ fn executable<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     engine_root(app).join("typst.exe")
 }
 
+/// A partial extraction must never be reported as an installed engine.
+/// Verify the executable, Apache-2.0 license, and pinned source manifest.
+fn engine_package_ready(root: &Path) -> bool {
+    if !root.join("typst.exe").is_file() || !root.join("LICENSE").is_file() {
+        return false;
+    }
+    let Ok(manifest_text) = fs::read_to_string(root.join("ENGINE_RELEASE.json")) else {
+        return false;
+    };
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest_text) else {
+        return false;
+    };
+    let field = |key: &str| manifest.get(key).and_then(serde_json::Value::as_str);
+    field("name") == Some("Typsastra Enhanced Unicode Engine")
+        && field("version") == Some(ENHANCED_ENGINE_VERSION)
+        && field("typstVersion") == Some(TYPST_VERSION)
+        && field("target") == Some("x86_64-pc-windows-msvc")
+        && field("executable") == Some("typst.exe")
+        && field("typstRepository") == Some("Sovichea/typst")
+        && field("typstCommit") == Some("ed70c365edc912efd0f30cbce8ddbbbc0551243e")
+        && field("krillaRepository") == Some("Sovichea/krilla")
+        && field("krillaCommit") == Some("0cf4da659c6bae966fcec71e26d6d937185c95c9")
+        && field("license") == Some("Apache-2.0")
+}
+
 #[tauri::command]
 pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::Value {
+    let root = engine_root(&app_handle);
     let exe = executable(&app_handle);
     json!({
         "engine": "Typsastra Enhanced Unicode",
@@ -51,7 +77,7 @@ pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::
         "typstVersion": TYPST_VERSION,
         "license": "Apache-2.0",
         "source": "Sovichea/typsastra enhanced-unicode-v0.2.0",
-        "available": exe.is_file(),
+        "available": engine_package_ready(&root),
         "executable": exe.to_string_lossy(),
         "purpose": "Vector PDF output with searchable/selectable logical Unicode text for complex scripts."
     })
@@ -159,9 +185,10 @@ pub async fn render_typst_pdf<R: Runtime>(
     if images.len() > 64 {
         return Err("A maximum of 64 embedded document images is allowed.".into());
     }
+    let root = engine_root(&app_handle);
     let exe = executable(&app_handle);
-    if !exe.is_file() {
-        return Err("The vector PDF engine is not installed. Ask the user before calling download_typst_engine.".into());
+    if !engine_package_ready(&root) {
+        return Err("The Typsastra Enhanced Unicode PDF engine is missing or incomplete. Ask the user before calling download_typst_engine.".into());
     }
     let work = crate::core::app::commands::get_jan_data_folder_path(app_handle)
         .join("generated-documents").join(".typst-work").join(Uuid::new_v4().to_string());
