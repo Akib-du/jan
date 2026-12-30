@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('8')
+    expect(files.get(VERSION_FILE)).toBe('9')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -312,9 +312,21 @@ describe('migrations', () => {
     expect(migrated).toContain('DOCUMENT GENERATION ROUTING:')
   })
 
+  it('upgrades saved version-8 prompts to the rich Bengali PDF workflow', async () => {
+    const defaults = await defaultAssistant()
+    const legacyText = 'For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer.'
+    const updatedText = 'PDF supports Bengali and mixed Bengali-English through the desktop WebView complex-script text shaper and Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. Use Markdown pipe tables for academic tables; use fenced chart JSON blocks (types bar, line, pie) for charts; use fenced flow blocks with steps separated by -> for methodology flowcharts. Embed actual maps, figures, and illustrations as Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs. Do not invent spatial data or claim a map is real when no map image or geographic source is supplied.'
+    seedAssistant('legacy-pdf', { id: 'legacy-pdf', instructions: defaults.instructions.replace(updatedText, legacyText) })
+    files.set(VERSION_FILE, '8')
+    await activated()
+    expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
+    expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
+    expect(files.get(VERSION_FILE)).toBe('9')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '8')
+    files.set(VERSION_FILE, '9')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -329,6 +341,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('8')
+    expect(files.get(VERSION_FILE)).toBe('9')
   })
 })
