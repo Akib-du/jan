@@ -206,7 +206,7 @@ async function pdf(title: string, content: string): Promise<string> {
 async function generateDocument(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
   const args = parseArgs(input)
   if (!args) {
-    const message = 'Provide format (pdf, docx, xlsx, pptx) and non-empty content (maximum 500,000 characters).'
+    const message = 'Provide format (pdf, docx, xlsx, pptx) and non-empty content (maximum 8 MB including embedded image data).'
     return { error: message, content: [{ type: 'text', text: message }] }
   }
   try {
