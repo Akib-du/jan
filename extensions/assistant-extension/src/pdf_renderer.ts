@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import type { InternalExtensionContext } from '@janhq/core'
 
 type Block =
   | { kind: 'heading'; text: string; level: number }
@@ -243,9 +243,9 @@ export function buildTypstDocument(title: string, content: string): { source: st
  * Text remains searchable/selectable; headings, tables, charts and flow diagrams
  * are vector output. Bengali shaping is handled by Typst with Windows font fallback.
  */
-export async function renderAcademicPdf(title: string, content: string): Promise<Uint8Array> {
+export async function renderAcademicPdf(ctx: InternalExtensionContext, title: string, content: string): Promise<Uint8Array> {
   const { source, images } = buildTypstDocument(title, content)
-  const encoded = await invoke<string>('render_typst_pdf', { source, images })
+  const encoded = await ctx.internal.nativeCommands.invoke<string>('render_typst_pdf', { source, images })
   const binary = atob(encoded)
   const pdf = new Uint8Array(binary.length)
   for (let index = 0; index < binary.length; index++) pdf[index] = binary.charCodeAt(index)
