@@ -5,6 +5,9 @@ describe('document word-count validation', () => {
   it('counts English and Bengali body words while excluding headings, code blocks, and references', () => {
     const fence = String.fromCharCode(96).repeat(3)
     const content = [
+      '# Table of Contents',
+      '- Introduction',
+      '- Methods',
       '# Title',
       'one two three',
       'বাংলা শব্দ পরীক্ষা ক্ষ জ্ঞ',
