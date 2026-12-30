@@ -11,7 +11,7 @@ export const Route = createFileRoute('/gis' as any)({ component: GISWorkspace })
 
 type Position = [number, number, ...number[]]
 type Feature = { type: 'Feature'; geometry: any; properties: Record<string, unknown>; id?: string | number }
-type Layer = { id: string; name: string; color: string; visible: boolean; opacity: number; features: Feature[]; source: string }
+type Layer = { id: string; name: string; color: string; visible: boolean; opacity: number; features: Feature[]; source: string; renderer: 'single' | 'categorized'; field: string }
 type Bounds = { minX: number; minY: number; maxX: number; maxY: number }
 
 const PALETTE = ['#2563eb', '#dc6b38', '#159b78', '#8b5cf6', '#c18b20', '#db4c86']
@@ -118,13 +118,16 @@ function GISWorkspace() {
   }).join(' ') + (close ? ' Z' : '')
   const renderGeometry = (geometry: any, layer: Layer, feature: Feature, key: string): ReactNode => {
     if (!geometry) return null
+    const fieldValues = [...new Set(layer.features.map((item) => String(item.properties?.[layer.field] ?? 'Null')))].sort()
+    const category = String(feature.properties?.[layer.field] ?? 'Null')
+    const symbol = layer.renderer === 'categorized' ? PALETTE[fieldValues.indexOf(category) % PALETTE.length] : layer.color
     const type = geometry.type
     const c = geometry.coordinates
-    if (type === 'Point') { const p = project(c as Position); return <circle key={key} cx={p.x} cy={p.y} r={5} fill={layer.color} stroke="#fff" strokeWidth={1.5} onClick={() => setSelected(feature)} /> }
-    if (type === 'MultiPoint') return (c as Position[]).map((p, i) => { const q = project(p); return <circle key={key + i} cx={q.x} cy={q.y} r={4} fill={layer.color} stroke="#fff" onClick={() => setSelected(feature)} /> })
-    if (type === 'LineString') return <path key={key} d={linePath(c as Position[])} fill="none" stroke={layer.color} strokeWidth={2.2} strokeLinejoin="round" onClick={() => setSelected(feature)} />
+    if (type === 'Point') { const p = project(c as Position); return <circle key={key} cx={p.x} cy={p.y} r={5} fill={symbol} stroke="#fff" strokeWidth={1.5} onClick={() => setSelected(feature)} /> }
+    if (type === 'MultiPoint') return (c as Position[]).map((p, i) => { const q = project(p); return <circle key={key + i} cx={q.x} cy={q.y} r={4} fill={symbol} stroke="#fff" onClick={() => setSelected(feature)} /> })
+    if (type === 'LineString') return <path key={key} d={linePath(c as Position[])} fill="none" stroke={symbol} strokeWidth={2.2} strokeLinejoin="round" onClick={() => setSelected(feature)} />
     if (type === 'MultiLineString') return (c as Position[][]).map((line, i) => <path key={key + i} d={linePath(line)} fill="none" stroke={layer.color} strokeWidth={2.2} onClick={() => setSelected(feature)} />)
-    if (type === 'Polygon') return <path key={key} d={(c as Position[][]).map((ring) => linePath(ring, true)).join(' ')} fill={layer.color} fillOpacity={layer.opacity / 100} stroke={layer.color} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />
+    if (type === 'Polygon') return <path key={key} d={(c as Position[][]).map((ring) => linePath(ring, true)).join(' ')} fill={symbol} fillOpacity={layer.opacity / 100} stroke={layer.color} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />
     if (type === 'MultiPolygon') return (c as Position[][][]).map((poly, i) => <path key={key + i} d={poly.map((ring) => linePath(ring, true)).join(' ')} fill={layer.color} fillOpacity={layer.opacity / 100} stroke={layer.color} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />)
     if (type === 'GeometryCollection') return geometry.geometries?.map((g: any, i: number) => renderGeometry(g, layer, feature, key + i))
     return null
@@ -135,7 +138,7 @@ function GISWorkspace() {
       try {
         const features = readFeatures(file.name, await file.text())
         if (!features.length) throw new Error('No supported features found in this file.')
-        const layer: Layer = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ''), color: PALETTE[layers.length % PALETTE.length], visible: true, opacity: 28, features, source: file.name }
+        const layer: Layer = { id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ''), color: PALETTE[layers.length % PALETTE.length], visible: true, opacity: 28, features, source: file.name, renderer: 'single', field: Object.keys(features[0].properties ?? {})[0] ?? '' }
         setLayers((previous) => [...previous, layer]); setActiveId(layer.id)
         setNotice(`Loaded ${features.length.toLocaleString()} features from ${file.name}.`)
       } catch (error) { setNotice(`Could not load ${file.name}: ${error instanceof Error ? error.message : String(error)}`) }
