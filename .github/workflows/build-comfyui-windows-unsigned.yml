@@ -11,6 +11,7 @@ on:
       - 'web-app/src/lib/extensions/builtins.ts'
       - 'web-app/src/routes/threads/$threadId.tsx'
       - 'web-app/src/routes/gis.tsx'
+      - 'web-app/src/routeTree.gen.ts'
       - 'web-app/src/constants/routes.ts'
       - 'web-app/src/components/left-sidebar/NavMain.tsx'
       - 'web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts'
