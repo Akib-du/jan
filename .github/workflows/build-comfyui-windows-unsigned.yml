@@ -211,6 +211,49 @@ jobs:
           python (Join-Path $root 'verify_pdf.py') $pdf
           if ($LASTEXITCODE -ne 0) { throw 'Vector PDF extraction test failed' }
 
+      - name: Test managed OSGeo4W GDAL OGR PROJ GEOS runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'jan-osgeo4w-test'
+          $cache = Join-Path $env:RUNNER_TEMP 'jan-osgeo4w-cache'
+          $setup = Join-Path $env:RUNNER_TEMP 'osgeo4w-setup.exe'
+          New-Item -ItemType Directory -Force -Path $testRoot, $cache | Out-Null
+          Invoke-WebRequest -Uri 'https://download.osgeo.org/osgeo4w/v2/osgeo4w-setup.exe' -OutFile $setup
+          & $setup -q -A -a x86_64 -k -R $testRoot -l $cache -s 'https://download.osgeo.org/osgeo4w/v2/' -P 'gdal,proj,geos,grass'
+          if ($LASTEXITCODE -ne 0) { throw "OSGeo4W installer failed with exit code $LASTEXITCODE" }
+          $env:OSGEO4W_ROOT = $testRoot
+          $env:GDAL_DATA = Join-Path $testRoot 'share\gdal'
+          $env:PROJ_DATA = Join-Path $testRoot 'share\proj'
+          $env:PROJ_LIB = $env:PROJ_DATA
+          $env:PATH = (Join-Path $testRoot 'bin') + ';' + $env:PATH
+          foreach ($tool in @('gdalinfo.exe','gdal_create.exe','gdal_translate.exe','gdalwarp.exe','gdaldem.exe','ogrinfo.exe','ogr2ogr.exe','projinfo.exe')) {
+            if (-not (Test-Path (Join-Path $testRoot ('bin\' + $tool)))) { throw "Missing OSGeo4W tool: $tool" }
+          }
+          if (-not (Test-Path (Join-Path $testRoot 'bin\geos_c.dll'))) { throw 'GEOS C library is missing' }
+          $data = Join-Path $testRoot 'validation-data'
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $dem = Join-Path $data 'dem.tif'
+          & (Join-Path $testRoot 'bin\gdal_create.exe') -of GTiff -outsize 10 10 -burn 7 -a_srs EPSG:32646 -a_ullr 500000 2700000 500100 2699900 $dem
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dem)) { throw 'GDAL raster creation failed' }
+          & (Join-Path $testRoot 'bin\gdalinfo.exe') $dem
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL raster inspection failed' }
+          $slope = Join-Path $data 'slope.tif'
+          & (Join-Path $testRoot 'bin\gdaldem.exe') slope $dem $slope -compute_edges
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $slope)) { throw 'GDAL DEM slope processing failed' }
+          $geojson = Join-Path $data 'points.geojson'
+          @'
+          {"type":"FeatureCollection","name":"points","features":[{"type":"Feature","properties":{"id":1},"geometry":{"type":"Point","coordinates":[90.0,24.0]}}]}
+          '@ | Set-Content -Path $geojson -Encoding utf8
+          $gpkg = Join-Path $data 'points.gpkg'
+          & (Join-Path $testRoot 'bin\ogr2ogr.exe') -f GPKG $gpkg $geojson
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $gpkg)) { throw 'OGR GeoJSON to GeoPackage conversion failed' }
+          & (Join-Path $testRoot 'bin\ogrinfo.exe') -dialect SQLite -sql 'SELECT ST_Buffer(geom, 0.01) AS geom FROM points' $gpkg
+          if ($LASTEXITCODE -ne 0) { throw 'OGR GEOS-backed ST_Buffer operation failed' }
+          & (Join-Path $testRoot 'bin\projinfo.exe') EPSG:32646
+          if ($LASTEXITCODE -ne 0) { throw 'PROJ CRS inspection failed' }
+          Write-Host 'PASS: GDAL raster creation/inspection/slope, OGR vector conversion/GEOS buffer, and PROJ CRS inspection.'
+
       - name: Configure unsigned MSI-only build
         shell: bash
         run: |
