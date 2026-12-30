@@ -610,7 +610,7 @@ fn render_raster_map_blocking<R: Runtime>(
     }
 
     let info_text = run_gdal_for_map(&root, "gdalinfo", &[
-        "-json".into(), "-mm".into(), "-stats".into(), input.to_string_lossy().into_owned()
+        "-json".into(), "-mm".into(), input.to_string_lossy().into_owned()
     ])?;
     let info: Value = serde_json::from_str(&info_text)
         .map_err(|error| format!("GDAL returned invalid raster metadata: {error}"))?;
