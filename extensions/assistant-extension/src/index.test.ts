@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('12')
+    expect(files.get(VERSION_FILE)).toBe('13')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -328,7 +328,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('12')
+    expect(files.get(VERSION_FILE)).toBe('13')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -339,7 +339,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
-    expect(files.get(VERSION_FILE)).toBe('12')
+    expect(files.get(VERSION_FILE)).toBe('13')
   })
 
   it('adds document length and completeness rules to version-11 stock prompts', async () => {
@@ -349,12 +349,33 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
     expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
-    expect(files.get(VERSION_FILE)).toBe('12')
+    expect(files.get(VERSION_FILE)).toBe('13')
+  })
+
+  it('upgrades saved version-12 GIS prompts to the managed GDAL/OGR/PROJ engine', async () => {
+    const defaults = await defaultAssistant()
+    const legacySection = [
+      'GIS PROCESSING ROUTING:',
+      'Call get_jan_gis_engine_status and use WhiteboxTools 2.4. The current WhiteboxTools 2.4 backend directly accepts Shapefile, GeoTIFF, Whitebox raster, CSV and LiDAR.',
+    ].join('\n')
+    const oldInstructions = defaults.instructions.replace(
+      /GIS PROCESSING ROUTING:[\s\S]*?(?=\\n\\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
+      legacySection
+    )
+    seedAssistant('legacy-native-gis', { id: 'legacy-native-gis', instructions: oldInstructions })
+    files.set(VERSION_FILE, '12')
+    await activated()
+    const migrated = readAssistant('legacy-native-gis').instructions
+    expect(migrated).toContain('get_jan_gis_native_engine_status')
+    expect(migrated).toContain('run_jan_gis_native_tool')
+    expect(migrated).toContain('GDAL/OGR, PROJ, GEOS')
+    expect(migrated).not.toContain('approximately 15 MB')
+    expect(files.get(VERSION_FILE)).toBe('13')
   })
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '12')
+    files.set(VERSION_FILE, '13')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -369,6 +390,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('11')
+    expect(files.get(VERSION_FILE)).toBe('13')
   })
 })
