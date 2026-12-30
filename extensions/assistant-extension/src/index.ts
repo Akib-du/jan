@@ -215,7 +215,7 @@ class Assistants implements AssistantService {
     const replacement = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
-      if (!assistant.instructions.includes(previous)) continue
+      if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(previous)) continue
       assistant.instructions = assistant.instructions.replace(previous, replacement)
       const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
       try {
@@ -264,7 +264,7 @@ class Assistants implements AssistantService {
     try {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
-        if (!assistant.instructions.includes('DOCUMENT GENERATION ROUTING:') || assistant.instructions.includes(marker)) continue
+        if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes('DOCUMENT GENERATION ROUTING:') || assistant.instructions.includes(marker)) continue
         const gisMarker = '\n\nGIS PROCESSING ROUTING:'
         const position = assistant.instructions.indexOf(gisMarker)
         assistant.instructions = position >= 0
