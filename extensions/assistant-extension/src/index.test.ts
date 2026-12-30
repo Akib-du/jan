@@ -339,12 +339,12 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
-    expect(files.get(VERSION_FILE)).toBe('11')
+    expect(files.get(VERSION_FILE)).toBe('12')
   })
 
   it('adds document length and completeness rules to version-11 stock prompts', async () => {
     const defaults = await defaultAssistant()
-    seedAssistant('legacy-doc-length', { id: 'legacy-doc-length', instructions: defaults.instructions.replace(/\\n\\nDOCUMENT CONTENT COMPLETENESS:[\\s\\S]*?(?=\\n\\nGIS PROCESSING ROUTING:)/, '') })
+    seedAssistant('legacy-doc-length', { id: 'legacy-doc-length', instructions: defaults.instructions.replace(/\n\nDOCUMENT CONTENT COMPLETENESS:[\s\S]*?(?=\n\nGIS PROCESSING ROUTING:)/, '') })
     files.set(VERSION_FILE, '11')
     await activated()
     expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
