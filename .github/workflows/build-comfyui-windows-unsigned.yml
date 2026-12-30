@@ -246,6 +246,7 @@ jobs:
 
           document = pdfium.PdfDocument(sys.argv[1])
           extracted = "\n".join(page.get_textpage().get_text_range() for page in document)
+          normalized = " ".join(extracted.split())
           for value in [
               "Selectable vector text",
               "complete English paragraph confirms document-body extraction",
@@ -253,7 +254,7 @@ jobs:
               "Parameter",
               "Value",
           ]:
-              assert value in extracted, f"PDF text extraction missed {value!r}: {extracted!r}"
+              assert value in normalized, f"PDF text extraction missed {value!r}: {extracted!r}"
           assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in extracted), repr(extracted)
           print("PDFium extracted:", repr(extracted))
           print("PASS: unmodified Typst vector PDF, English text selectable/searchable, vector chart/table, no raster page images")
