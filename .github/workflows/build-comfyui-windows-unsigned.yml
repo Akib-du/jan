@@ -2,6 +2,7 @@ name: Build Jan with native image generation - Windows MSI
 # Rebuild after GIS chat integration and document description syntax fix
 # Build trigger: latest feature branch source
 # Rebuild after correcting migration-version test expectations
+# Rebuild after ZIP v9 enclosed_name API fix
 
 on:
   push:
