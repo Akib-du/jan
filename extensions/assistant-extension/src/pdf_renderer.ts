@@ -138,7 +138,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number): s
   if (current) lines.push(current)
   return lines.length ? lines : ['']
 }
-function drawParagraph(page: Page, pages: Page[], title: string, text: string, kind: 'body' | 'bullet' = 'body'): void {
+function drawParagraph(page: Page, pages: Page[], title: string, text: string, kind: 'body' | 'bullet' = 'body'): Page {
   const { ctx } = page
   ctx.font = '10px ' + FONT
   const indent = kind === 'bullet' ? 14 : 0
@@ -154,6 +154,7 @@ function drawParagraph(page: Page, pages: Page[], title: string, text: string, k
   page.ctx.fillStyle = TEXT
   lines.forEach((line, index) => page.ctx.fillText(line, MARGIN + indent, page.y + 10 + index * 15))
   page.y += height
+  return page
 }
 function drawHeading(page: Page, pages: Page[], title: string, text: string, level: number): Page {
   page = ensureSpace(page, pages, title, level === 1 ? 45 : 36)
