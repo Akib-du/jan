@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('9')
+    expect(files.get(VERSION_FILE)).toBe('10')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -142,6 +142,8 @@ describe('activate', () => {
     expect(seeded.parameters).toEqual(DEFAULT_PARAMETERS)
     expect(seeded.instructions).toContain('generate_image_with_jan')
     expect(seeded.instructions).toContain('generate_document_with_jan')
+    expect(seeded.instructions).toContain('GIS PROCESSING ROUTING:')
+    expect(seeded.instructions).toContain('run_jan_gis_tool')
   })
 
   it('registers Jan-native image generation and model-management tools', async () => {
@@ -157,6 +159,11 @@ describe('activate', () => {
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_image_model' }))
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_image_engine_status' }))
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'generate_document_with_jan', definition: expect.any(Function), call: expect.any(Function) }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_engine_status' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_gis_engine' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_jan_gis_tools' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_tool_help' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'run_jan_gis_tool' }))
   })
 
   it('does not overwrite an existing persisted assistant', async () => {
@@ -323,9 +330,20 @@ describe('migrations', () => {
     expect(files.get(VERSION_FILE)).toBe('9')
   })
 
+  it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
+    const defaults = await defaultAssistant()
+    const oldInstructions = defaults.instructions.split('\n\nGIS PROCESSING ROUTING:')[0]
+    seedAssistant('legacy-gis', { id: 'legacy-gis', instructions: oldInstructions })
+    files.set(VERSION_FILE, '9')
+    await activated()
+    expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
+    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
+    expect(files.get(VERSION_FILE)).toBe('10')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '9')
+    files.set(VERSION_FILE, '10')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',

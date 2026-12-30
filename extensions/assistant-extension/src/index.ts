@@ -7,6 +7,7 @@ import {
 } from '@janhq/core'
 import { registerImageGenerationTools } from './comfyui'
 import { registerDocumentGenerationTool } from './document_generation'
+import { registerGisProcessingTools } from './gis_processing'
 
 const V2_IDENTITY_LINE =
   'You are Jan, a helpful AI assistant who assists users with their requests. Jan is trained by Menlo Research (https://www.menlo.ai).'
@@ -20,6 +21,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
   await assistants.prepare()
   registerImageGenerationTools(ctx)
   registerDocumentGenerationTool(ctx)
+  registerGisProcessingTools(ctx)
   ctx.subscriptions.add(
     ctx.internal.services.provide(ServiceKeys.Assistants, assistants)
   )
@@ -27,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 9
+  private readonly CURRENT_MIGRATION_VERSION = 10
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -147,6 +149,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v9: Enable rich Bengali-capable PDF documents')
       await this.migrateRichPdfInstructions()
       await this.saveMigrationVersion(9)
+    }
+
+    if (currentVersion < 10) {
+      this.log.info('Running migration v10: Enable chat-driven GIS data processing')
+      await this.migrateGisProcessingInstructions()
+      await this.saveMigrationVersion(10)
     }
 
     this.log.info(
@@ -459,6 +467,25 @@ Current date: {{current_date}}`
     }
   }
 
+  /** Adds chat-driven GIS processing to the untouched stock assistant without changing custom prompts. */
+  private async migrateGisProcessingInstructions(): Promise<void> {
+    const stockInstructions = this.defaultAssistant.instructions.split(
+      '\n\nGIS PROCESSING ROUTING:'
+    )[0]
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (assistant.instructions !== stockInstructions) continue
+      assistant.instructions = this.defaultAssistant.instructions
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        this.log.info('Enabled chat-driven GIS processing for the default Jan assistant')
+      } catch (error) {
+        this.log.error('Failed to migrate GIS processing routing:', error)
+      }
+    }
+  }
+
   /**
    * Reads only the assistants persisted on disk. May be empty; callers that
    * need a guaranteed assistant use getAssistants (which falls back to the
@@ -543,7 +570,12 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. For tables, use Markdown pipe tables. For bar, line, pie, or scatter charts, provide fenced chart JSON blocks. For methodology flowcharts, use fenced flow blocks with steps separated by ->. Embed actual maps, scientific figures, and illustrations using Markdown images with inline PNG, JPEG, or SVG base64 data URIs. Do not invent spatial data or claim maps are real without a supplied map image or source. Never claim a file was created unless the tool returns a successful saved path.`,
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. For tables, use Markdown pipe tables. For bar, line, pie, or scatter charts, provide fenced chart JSON blocks. For methodology flowcharts, use fenced flow blocks with steps separated by ->. Embed actual maps, scientific figures, and illustrations using Markdown images with inline PNG, JPEG, or SVG base64 data URIs. Do not invent spatial data or claim maps are real without a supplied map image or source. Never claim a file was created unless the tool returns a successful saved path.
+
+GIS PROCESSING ROUTING:
+When the user asks to process or analyse GIS, remote-sensing, terrain, hydrology, LiDAR, or spatial data, use Jan's local GIS processing tools in chat; do not open or create a separate GIS Workspace UI. First identify the user's actual input file paths from current attachment metadata or explicit @path references. Never invent a path from a filename. If no usable path is available, ask the user to attach/select the dataset in Jan or reference it with @path. For Shapefiles, use the .shp path and keep the .shx, .dbf, and .prj companion files beside it.
+Call get_jan_gis_engine_status before processing. If the engine is missing, explain that Jan can install its optional approximately 15 MB Windows GIS engine and ask the user for permission. Only after clear approval call download_jan_gis_engine. Then call list_jan_gis_tools to obtain exact installed tool names. Before running an unfamiliar operation, call get_jan_gis_tool_help and use its exact parameter names and required inputs. Run processing with run_jan_gis_tool; pass file paths only from user-supplied attachments or @path references. The engine executes locally and stores outputs in Jan's generated-gis folder; return every actual output path and summarise the operation, parameters, units, CRS assumptions, and any limitations.
+The current WhiteboxTools 2.4 backend directly accepts ESRI Shapefile (.shp and sidecars), GeoTIFF (.tif/.tiff), Whitebox raster (.dep), CSV only for tools that explicitly support it, and LAS/LAZ. It does not directly accept GeoPackage, GeoJSON, Excel, or arbitrary CAD formats. Never claim those formats were processed unless an actual conversion step has completed. Do not assume a CRS, coordinate units, band order, NoData value, or field name; inspect the data or ask when a missing parameter materially affects the result. Never report success unless run_jan_gis_tool confirms success and returns output paths.`,
     tools: [
       {
         type: 'retrieval',

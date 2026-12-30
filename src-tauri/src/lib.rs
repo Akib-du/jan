@@ -18,6 +18,9 @@ mod image_generation;
 mod document_generation;
 
 #[cfg(not(feature = "cli"))]
+mod gis_processing;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -66,6 +69,12 @@ macro_rules! invoke_commands_with_extras {
         image_generation::generate_image,
         // Native local document generator file writer.
         document_generation::write_generated_document,
+        // Jan-managed, on-demand GIS processing engine (WhiteboxTools).
+        gis_processing::gis_engine_status,
+        gis_processing::download_gis_engine,
+        gis_processing::list_gis_tools,
+        gis_processing::gis_tool_help,
+        gis_processing::run_gis_tool,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
