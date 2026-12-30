@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('11')
+    expect(files.get(VERSION_FILE)).toBe('12')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -144,6 +144,7 @@ describe('activate', () => {
     expect(seeded.instructions).toContain('generate_document_with_jan')
     expect(seeded.instructions).toContain('GIS PROCESSING ROUTING:')
     expect(seeded.instructions).toContain('run_jan_gis_tool')
+    expect(seeded.instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
   })
 
   it('registers Jan-native image generation and model-management tools', async () => {
@@ -327,7 +328,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('11')
+    expect(files.get(VERSION_FILE)).toBe('12')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -341,9 +342,19 @@ describe('migrations', () => {
     expect(files.get(VERSION_FILE)).toBe('11')
   })
 
+  it('adds document length and completeness rules to version-11 stock prompts', async () => {
+    const defaults = await defaultAssistant()
+    seedAssistant('legacy-doc-length', { id: 'legacy-doc-length', instructions: defaults.instructions.replace(/\\n\\nDOCUMENT CONTENT COMPLETENESS:[\\s\\S]*?(?=\\n\\nGIS PROCESSING ROUTING:)/, '') })
+    files.set(VERSION_FILE, '11')
+    await activated()
+    expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
+    expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
+    expect(files.get(VERSION_FILE)).toBe('12')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '11')
+    files.set(VERSION_FILE, '12')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
