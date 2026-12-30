@@ -151,7 +151,9 @@ jobs:
           fi
 
       - name: Build ARM64 APK
-        run: yarn tauri android build --apk --target aarch64 --ci --no-default-features --features mobile
+        run: |
+          echo "Building Android-only mobile feature set (desktop defaults disabled)"
+          yarn tauri android build --apk --target aarch64 --ci --no-default-features --features mobile
 
       - name: Sign and verify APK
         shell: bash
