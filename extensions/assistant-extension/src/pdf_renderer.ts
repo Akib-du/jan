@@ -166,7 +166,7 @@ function chartSvg(spec: ChartSpec): string {
   return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
 }
 function flowSvg(labels: string[]): string {
-  const width = 820, boxW = 600, boxH = 58, gap = 38, top = 28
+  const boxW = 600, boxH = 58, gap = 38, top = 28
   const height = top * 2 + labels.length * boxH + Math.max(0, labels.length - 1) * gap
   let shapes = ''
   labels.forEach((label, index) => {
