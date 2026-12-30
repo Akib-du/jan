@@ -331,9 +331,12 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndvi)) { throw 'GDAL NDVI test raster creation failed' }
           $ndviInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json -mm -stats $ndvi | Out-String)
           if ($LASTEXITCODE -ne 0) { throw 'GDAL NDVI statistics inspection failed' }
-          $ndviInfo = $ndviInfoText | ConvertFrom-Json
-          if ($ndviInfo.bands.Count -ne 1 -or $ndviInfo.bands[0].minimum -ge $ndviInfo.bands[0].maximum) {
-            throw 'GDAL NDVI test raster did not produce a single variable band with valid statistics'
+          $ndviInfo = $ndviInfoText | ConvertFrom-Json -AsHashtable
+          $ndviBand = $ndviInfo['bands'][0]
+          $ndviMinimum = if ($ndviBand.ContainsKey('computedMin')) { [double]$ndviBand['computedMin'] } else { [double]$ndviBand['minimum'] }
+          $ndviMaximum = if ($ndviBand.ContainsKey('computedMax')) { [double]$ndviBand['computedMax'] } else { [double]$ndviBand['maximum'] }
+          if ($ndviInfo['bands'].Count -ne 1 -or $ndviMinimum -ge $ndviMaximum) {
+            throw 'GDAL NDVI test raster did not produce a single variable band with valid computed statistics'
           }
           $ramp = Join-Path $data 'green-to-red.txt'
           @'
@@ -349,8 +352,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $colorized)) { throw 'GDAL NDVI green-to-red colour relief failed' }
           $colorInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json $colorized | Out-String)
           if ($LASTEXITCODE -ne 0) { throw 'GDAL colourized NDVI GeoTIFF inspection failed' }
-          $colorInfo = $colorInfoText | ConvertFrom-Json
-          if ($colorInfo.bands.Count -ne 4) { throw 'GDAL colourized NDVI output is not RGBA' }
+          $colorInfo = $colorInfoText | ConvertFrom-Json -AsHashtable
+          if ($colorInfo['bands'].Count -ne 4) { throw 'GDAL colourized NDVI output is not RGBA' }
           $ndviPreview = Join-Path $data 'ndvi-preview.png'
           & (Join-Path $testRoot 'bin\gdal_translate.exe') -of PNG -outsize 10 10 $colorized $ndviPreview
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndviPreview)) { throw 'GDAL NDVI PNG preview creation failed' }
