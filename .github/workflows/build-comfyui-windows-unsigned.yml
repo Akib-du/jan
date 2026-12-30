@@ -202,23 +202,33 @@ jobs:
           $pdf = Join-Path $root 'vector-test.pdf'
           & $typst compile --root $root --font-path 'C:\Windows\Fonts' $source $pdf
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Typst vector PDF compilation failed' }
-          python -m pip install --quiet pypdf
+          python -m pip install --quiet pypdf pypdfium2
           @'
           from pypdf import PdfReader
+          import pypdfium2 as pdfium
           import sys
+
           reader = PdfReader(sys.argv[1])
-          text = "\n".join(page.extract_text() or "" for page in reader.pages)
+          pypdf_text = "\\n".join(page.extract_text() or "" for page in reader.pages)
+          assert len(reader.pages) >= 1
+          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
+
+          # pypdf does not apply PDF /ActualText replacements. Validate the
+          # searchable text with PDFium, used by Chromium-based PDF viewers.
+          document = pdfium.PdfDocument(sys.argv[1])
+          pdfium_text = "\\n".join(page.get_textpage().get_text_range() for page in document)
+          normalized = pdfium_text.replace("\\u200b", "").replace("\\ufeff", "")
           expected = [
               "Selectable vector text",
               "বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা:",
               "ক্ষ", "জ্ঞ", "শ্র", "প্র", "ক্র", "ত্র",
           ]
           for value in expected:
-              assert value in text, f"Missing exact extracted sequence {value!r}: {text!r}"
-          assert not any(ord(ch) < 32 and ch not in "\\n\\r\\t" for ch in text), repr(text)
-          assert len(reader.pages) >= 1
-          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
-          print("PASS: vector PDF, selectable text, exact Bengali clusters, no control-character corruption, and no raster page images")
+              assert value in normalized, f"PDFium could not extract exact sequence {value!r}: {normalized!r}"
+          assert not any(ord(ch) < 32 and ch not in "\\\\n\\\\r\\\\t" for ch in normalized), repr(normalized)
+          print("pypdf diagnostic:", repr(pypdf_text))
+          print("PDFium extracted:", repr(normalized))
+          print("PASS: vector PDF, exact Bengali Unicode in PDFium, and no raster page images")
           '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
           python (Join-Path $root 'verify_pdf.py') $pdf
           if ($LASTEXITCODE -ne 0) { throw 'Vector PDF extraction test failed' }
