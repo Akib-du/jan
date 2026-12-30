@@ -52,8 +52,7 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Value {
             "PROJ": binary(&root, "projinfo").is_file(),
             "GEOS": root.join("bin").join("geos_c.dll").is_file()
                 || root.join("bin").join("geos.dll").is_file(),
-            "GRASS": root.join("apps").join("grass").exists()
-                || root.join("apps").join("grass").is_dir()
+            "GRASS": root.join("apps").join("grass").is_dir()
         },
         "availableTools": tools,
         "supportedFormats": [
@@ -103,7 +102,7 @@ pub async fn install_gis_native_engine<R: Runtime>(app_handle: AppHandle<R>) -> 
         let root_for_task = root.clone();
         let cache_for_task = cache.clone();
         let installer_for_task = installer.clone();
-        let result = tauri::async_runtime::spawn_blocking(move || {
+        tauri::async_runtime::spawn_blocking(move || {
             // OSGeo4W resolves and verifies each package from its HTTPS package
             // catalogue. Install only the command-line geospatial stack; no QGIS
             // desktop UI is pulled into Jan.
@@ -130,8 +129,6 @@ pub async fn install_gis_native_engine<R: Runtime>(app_handle: AppHandle<R>) -> 
             }
             Ok::<(), String>(())
         }).await.map_err(|e| format!("GIS installation task failed: {e}"))??;
-
-        let _ = result;
         Ok(json!({
             "engine": "OSGeo4W",
             "available": true,
