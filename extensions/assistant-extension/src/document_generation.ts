@@ -185,7 +185,28 @@ function pptx(title: string, content: string): string {
     if (!lines.length) return []
     const headingLine = lines.find(line => /^#{1,3}\s+/.test(line))
     const heading = cleanInlineMarkup((headingLine || lines[0]).replace(/^#{1,3}\s*/, ''))
-    const bodyLines = headingLine ? lines.filter(line => line !== headingLine) : lines.slice(1)
+    const wrapLine = (line: string): string[] => {
+      const words = line.split(/\s+/).filter(Boolean)
+      const wrapped: string[] = []
+      let current = ''
+      for (const word of words) {
+        if (word.length > 100) {
+          if (current) wrapped.push(current)
+          current = ''
+          for (let offset = 0; offset < word.length; offset += 100) {
+            const piece = word.slice(offset, offset + 100)
+            if (piece.length === 100) wrapped.push(piece)
+            else current = piece
+          }
+        } else if (!current) current = word
+        else if (current.length + word.length + 1 <= 100) current += ' ' + word
+        else { wrapped.push(current); current = word }
+      }
+      if (current) wrapped.push(current)
+      return wrapped.length ? wrapped : ['']
+    }
+    const bodyLines = (headingLine ? lines.filter(line => line !== headingLine) : lines.slice(1))
+      .flatMap(wrapLine)
     const chunks: string[][] = []
     for (let offset = 0; offset < bodyLines.length; offset += 9) {
       chunks.push(bodyLines.slice(offset, offset + 9))
