@@ -214,6 +214,9 @@ fn run_blocking<R: Runtime>(
         if argument.len() > 8192 {
             return Err("A GIS command argument exceeds 8192 characters.".into());
         }
+        if Path::new(&argument).is_absolute() {
+            return Err("Pass file paths through {input:N} or {output:N} placeholders.".into());
+        }
         let mut resolved = argument;
         for (index, path) in resolved_inputs.iter().enumerate() {
             resolved = resolved.replace(&format!("{{input:{index}}}"), &path.to_string_lossy());
@@ -223,10 +226,6 @@ fn run_blocking<R: Runtime>(
         }
         if resolved.contains("{input:") || resolved.contains("{output:") {
             return Err(format!("GIS argument contains an invalid file placeholder: {resolved}"));
-        }
-        // Paths must be supplied through the validated placeholders, never raw.
-        if Path::new(&resolved).is_absolute() && !arguments.iter().any(|a| a == &resolved) {
-            return Err("Pass file paths through {input:N} or {output:N} placeholders.".into());
         }
         args.push(resolved);
     }
