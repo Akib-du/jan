@@ -120,6 +120,72 @@ async function runTool(ctx: InternalExtensionContext, input: unknown): Promise<M
   }
 }
 
+
+async function nativeEngineStatus(): Promise<MCPToolCallResult> {
+  try {
+    const result = await invoke<JsonObject>('gis_native_status')
+    return success(JSON.stringify(result, null, 2))
+  } catch (error) {
+    return failure(error, 'Could not read the OSGeo4W GIS engine status.')
+  }
+}
+
+async function installNativeEngine(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
+  try {
+    const result = await invoke<JsonObject>('install_gis_native_engine')
+    return success(JSON.stringify(result, null, 2))
+  } catch (error) {
+    ctx.log.error('[Jan OSGeo4W GIS Engine] installation failed:', error)
+    return failure(error, 'Could not install the OSGeo4W GIS engine.')
+  }
+}
+
+async function listNativeTools(): Promise<MCPToolCallResult> {
+  try {
+    const result = await invoke<JsonObject>('list_gis_native_tools')
+    return success(JSON.stringify(result, null, 2))
+  } catch (error) {
+    return failure(error, 'Could not list GDAL/OGR/PROJ tools.')
+  }
+}
+
+async function runNativeTool(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
+  const args = object(input)
+  const toolName = typeof args?.tool_name === 'string' ? args.tool_name.trim() : ''
+  const commandArgs = Array.isArray(args?.arguments) ? args.arguments : []
+  const inputs = Array.isArray(args?.inputs) ? args.inputs : []
+  const outputs = Array.isArray(args?.outputs) ? args.outputs : []
+  if (!toolName || !commandArgs.every(value => typeof value === 'string') ||
+      !inputs.every(value => typeof value === 'string') ||
+      !outputs.every(value => typeof value === 'string')) {
+    return failure('Provide tool_name, arguments, inputs, and outputs arrays. Use list_jan_gis_native_tools for the supported command list and placeholder examples.', 'Invalid native GIS operation.')
+  }
+  try {
+    const result = await invoke<JsonObject>('run_gis_native_tool', {
+      toolName,
+      arguments: commandArgs,
+      inputs,
+      outputs,
+    })
+    const outputFiles = Array.isArray(result.output_files)
+      ? result.output_files.filter((path): path is string => typeof path === 'string')
+      : []
+    const details = [
+      'GIS processing completed locally with the OSGeo4W GDAL/OGR/PROJ engine.',
+      'Tool: ' + String(result.tool ?? toolName),
+      'Inputs: ' + (Array.isArray(result.inputs) ? result.inputs.join(', ') : 'not reported'),
+      outputFiles.length ? 'Output files:\n' + outputFiles.map(path => '- ' + path).join('\n') : 'No output files were reported.',
+      'Output folder: ' + String(result.output_directory ?? ''),
+      typeof result.stdout === 'string' && result.stdout ? 'Engine output:\n' + result.stdout.slice(0, 12000) : '',
+      typeof result.stderr === 'string' && result.stderr ? 'Engine messages:\n' + result.stderr.slice(0, 4000) : '',
+    ].filter(Boolean)
+    return success(details.join('\n\n'))
+  } catch (error) {
+    ctx.log.error('[Jan OSGeo4W GIS Engine] processing failed:', error)
+    return failure(error, 'Native GIS processing failed.')
+  }
+}
+
 export function registerGisProcessingTools(ctx: InternalExtensionContext): void {
   register(
     ctx,
@@ -157,6 +223,47 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     },
     ['tool_name'],
     (args) => toolHelp(args)
+  )
+
+  register(
+    ctx,
+    'get_jan_gis_native_engine_status',
+    'Check Jan’s managed OSGeo4W engine. It provides GDAL raster processing, OGR vector data conversion and geometry operations, PROJ coordinate reference system tools, and GEOS-backed geometry support.',
+    {},
+    [],
+    () => nativeEngineStatus()
+  )
+
+  register(
+    ctx,
+    'install_jan_gis_native_engine',
+    'Install the official OSGeo4W Windows x64 command-line geospatial stack into Jan’s application data folder (GDAL/OGR, PROJ, GEOS and GRASS dependencies). This downloads a substantial optional engine. Ask the user for explicit approval before installing; do not install automatically.',
+    {},
+    [],
+    () => installNativeEngine(ctx)
+  )
+
+  register(
+    ctx,
+    'list_jan_gis_native_tools',
+    'List the exact GDAL/OGR/PROJ commands currently available in Jan’s managed OSGeo4W engine, with safe file-placeholder examples. Use this before running a native GIS command.',
+    {},
+    [],
+    () => listNativeTools()
+  )
+
+  register(
+    ctx,
+    'run_jan_gis_native_tool',
+    'Run an allow-listed GDAL/OGR/PROJ command locally. Allowed commands include gdalinfo, gdal_translate, gdalwarp, gdal_rasterize, gdaldem, gdalbuildvrt, gdal_contour, ogrinfo, ogr2ogr, gdalsrsinfo, and projinfo. Supply file paths only through {input:0}, {input:1}, {output:0} placeholders; inputs must be absolute paths explicitly attached/selected or referenced with @path. outputs are simple filenames such as slope.tif or result.gpkg and are written into Jan’s generated-gis folder. Use the command’s documented arguments; do not invent CRS, units, fields, or files. For geometry operations use OGR/SQLite SQL functions backed by GEOS where supported by the installed build. Never use arbitrary shell commands.',
+    {
+      tool_name: { type: 'string', description: 'Exact command name from list_jan_gis_native_tools.' },
+      arguments: { type: 'array', items: { type: 'string' }, description: 'Command-line arguments as separate strings. Use {input:N} and {output:N} placeholders for paths.' },
+      inputs: { type: 'array', items: { type: 'string' }, description: 'Absolute, user-authorized input file paths in placeholder order.' },
+      outputs: { type: 'array', items: { type: 'string' }, description: 'Safe output filenames in placeholder order; files are saved under Jan generated-gis.' },
+    },
+    ['tool_name', 'arguments', 'inputs', 'outputs'],
+    (args) => runNativeTool(ctx, args)
   )
 
   register(
