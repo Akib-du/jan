@@ -152,7 +152,7 @@ jobs:
 
       - name: Test ComfyUI assistant extension
         shell: bash
-        run: yarn vitest run --project @janhq/assistant-extension extensions/assistant-extension/src/index.test.ts
+        run: yarn vitest run --project @janhq/assistant-extension
 
       - name: Test Jan chat tool routing
         shell: bash
