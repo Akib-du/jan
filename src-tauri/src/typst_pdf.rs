@@ -82,9 +82,8 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
         let bytes = bytes.to_vec();
         let root_for_task = root.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let archive = zip::ZipArchive::new(Cursor::new(bytes))
+            let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
                 .map_err(|e| format!("Invalid Typst archive: {e}"))?;
-            let mut archive = archive;
             let mut found = false;
             for index in 0..archive.len() {
                 let mut entry = archive.by_index(index)
