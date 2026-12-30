@@ -33,12 +33,13 @@ function parseArgs(value: unknown): Args | undefined {
 }
 
 export function countDocumentWords(content: string): number {
+  const fence = String.fromCharCode(96).repeat(3)
   const body = content
-    .replace(/```[\\s\\S]*?```/g, ' ')
-    .replace(/^#{1,6}\\s*(?:references|bibliography)\\s*$[\\s\\S]*/gim, ' ')
-    .replace(/^#{1,6}\\s+.*$/gm, ' ')
-    .replace(/https?:\\/\\/\\S+/g, ' ')
-  return body.match(/[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*(?:['’.-][\\p{L}\\p{M}\\p{N}]+)*/gu)?.length ?? 0
+    .replace(new RegExp(fence + '[\\s\\S]*?' + fence, 'g'), ' ')
+    .replace(/^#{1,6}\s*(?:references|bibliography)\s*$[\s\S]*/gim, ' ')
+    .replace(/^#{1,6}\s+.*$/gm, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+  return body.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’.-][\p{L}\p{M}\p{N}]+)*/gu)?.length ?? 0
 }
 
 function safeName(value: string, ext: string): string {
