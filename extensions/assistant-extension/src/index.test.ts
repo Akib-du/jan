@@ -327,7 +327,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('9')
+    expect(files.get(VERSION_FILE)).toBe('10')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -358,6 +358,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('9')
+    expect(files.get(VERSION_FILE)).toBe('10')
   })
 })
