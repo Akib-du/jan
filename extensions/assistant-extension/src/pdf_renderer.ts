@@ -178,7 +178,10 @@ function flowSvg(labels: string[]): string {
   return '<svg xmlns="http://www.w3.org/2000/svg" width="820" height="' + height + '" viewBox="0 0 820 ' + height + '"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
 }
 export function buildTypstDocument(title: string, content: string): { source: string; images: TypstAsset[] } {
-  if (/[\\u0980-\\u09FF]/u.test(title + '\n' + content)) {
+  if ([...title, ...content].some((char) => {
+    const codePoint = char.codePointAt(0) ?? 0
+    return codePoint >= 0x0980 && codePoint <= 0x09ff
+  })) {
     throw new Error('PDF export is temporarily English-only while Bengali Unicode shaping is disabled. Use DOCX for Bengali or mixed Bengali-English documents.');
   }
   const images: TypstAsset[] = []
