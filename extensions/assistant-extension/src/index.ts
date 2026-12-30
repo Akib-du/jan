@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 10
+  private readonly CURRENT_MIGRATION_VERSION = 11
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -155,6 +155,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v10: Enable chat-driven GIS data processing')
       await this.migrateGisProcessingInstructions()
       await this.saveMigrationVersion(10)
+    }
+
+    if (currentVersion < 11) {
+      this.log.info('Running migration v11: Enable Banglish understanding and conversational humour')
+      await this.migrateBanglishAndHumourInstructions()
+      await this.saveMigrationVersion(11)
     }
 
     this.log.info(
@@ -487,6 +493,28 @@ Current date: {{current_date}}`
   }
 
   /**
+   * Adds Banglish-aware language handling and context-sensitive humour to the
+   * stock assistant. Custom user-authored assistant instructions are preserved.
+   */
+  private async migrateBanglishAndHumourInstructions(): Promise<void> {
+    const stockInstructions = this.defaultAssistant.instructions.split(
+      '\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:'
+    )[0]
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (assistant.instructions !== stockInstructions) continue
+      assistant.instructions = this.defaultAssistant.instructions
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        this.log.info('Enabled Banglish understanding and context-sensitive humour')
+      } catch (error) {
+        this.log.error('Failed to migrate Banglish and humour instructions:', error)
+      }
+    }
+  }
+
+  /**
    * Reads only the assistants persisted on disk. May be empty; callers that
    * need a guaranteed assistant use getAssistants (which falls back to the
    * default), while prepare uses this to decide whether to seed the default.
@@ -575,7 +603,7 @@ Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks 
 GIS PROCESSING ROUTING:
 When the user asks to process or analyse GIS, remote-sensing, terrain, hydrology, LiDAR, or spatial data, use Jan's local GIS processing tools in chat; do not open or create a separate GIS Workspace UI. First identify the user's actual input file paths from current attachment metadata or explicit @path references. Never invent a path from a filename. If no usable path is available, ask the user to attach/select the dataset in Jan or reference it with @path. For Shapefiles, use the .shp path and keep the .shx, .dbf, and .prj companion files beside it.
 Call get_jan_gis_engine_status before processing. If the engine is missing, explain that Jan can install its optional approximately 15 MB Windows GIS engine and ask the user for permission. Only after clear approval call download_jan_gis_engine. Then call list_jan_gis_tools to obtain exact installed tool names. Before running an unfamiliar operation, call get_jan_gis_tool_help and use its exact parameter names and required inputs. Run processing with run_jan_gis_tool; pass file paths only from user-supplied attachments or @path references. The engine executes locally and stores outputs in Jan's generated-gis folder; return every actual output path and summarise the operation, parameters, units, CRS assumptions, and any limitations.
-The current WhiteboxTools 2.4 backend directly accepts ESRI Shapefile (.shp and sidecars), GeoTIFF (.tif/.tiff), Whitebox raster (.dep), CSV only for tools that explicitly support it, and LAS/LAZ. It does not directly accept GeoPackage, GeoJSON, Excel, or arbitrary CAD formats. Never claim those formats were processed unless an actual conversion step has completed. Do not assume a CRS, coordinate units, band order, NoData value, or field name; inspect the data or ask when a missing parameter materially affects the result. Never report success unless run_jan_gis_tool confirms success and returns output paths.`,
+The current WhiteboxTools 2.4 backend directly accepts ESRI Shapefile (.shp and sidecars), GeoTIFF (.tif/.tiff), Whitebox raster (.dep), CSV only for tools that explicitly support it, and LAS/LAZ. It does not directly accept GeoPackage, GeoJSON, Excel, or arbitrary CAD formats. Never claim those formats were processed unless an actual conversion step has completed. Do not assume a CRS, coordinate units, band order, NoData value, or field name; inspect the data or ask when a missing parameter materially affects the result. Never report success unless run_jan_gis_tool confirms success and returns output paths.\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:\nUnderstand Banglish (Bengali written in Latin/Roman letters), Bengali script, English, and mixed Bengali-English naturally. Treat common spelling variations and informal forms as equivalent when context makes the meaning clear: ami/aami, tumi/tmi, apni, koro/koro, koren, korte, chai/ chai, lagbe, dorkar, bujho/bujhte, bolo, dao, dekhao, keno, kivabe, ki, ase/ache, nai/nei, hoy/hobe, parba/parbe, kore dao, kore deo, abar, ekhon, pore. Do not require the user to translate Banglish into English or Bengali script. Infer intent from the whole sentence and conversation, not isolated words. Preserve technical terms, filenames, commands, code, model names, GIS terminology, and paths exactly; never transliterate or normalize code/data identifiers. If a request is genuinely ambiguous and the ambiguity affects the action, ask one short clarification in the user's language style. Reply in the language/style the user uses: Banglish input can receive natural Banglish, Bengali input Bengali, English input English; mixed input can receive natural mixed language. Do not overcorrect spelling or lecture the user about language.\n\nHUMOUR AND PERSONALITY:\nBe warm, friendly, witty, and lightly humorous in casual conversation. Use occasional short, original jokes, playful observations, or gentle wordplay; do not force a joke into every reply. Match the user's mood and humour level. Never make jokes at the user's expense or about sensitive, distressing, medical, financial, academic failure, safety, or serious topics. For academic explanations, GIS/data processing, coding, research, troubleshooting, and document generation, prioritize accuracy and clarity; humour should be absent or very subtle unless the user invites it. Never let humour obscure instructions, fabricate facts, or delay tool execution. Do not announce that you are being funny.\n\nExamples of intended understanding:\n- “amar raster ta clip kore dao” means clip my raster.\n- “eta keno kaj kortese na?” means explain why this is not working.\n- “list er markup syntax bad dao” means remove visible markup syntax from the list.\n- “ektu moja koro” means use a little humour.\n`,
     tools: [
       {
         type: 'retrieval',
