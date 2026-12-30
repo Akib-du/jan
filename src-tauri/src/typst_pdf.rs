@@ -255,7 +255,7 @@ mod tests {
         fs::write(root.join("LICENSE"), b"Apache License").expect("write license");
         fs::write(
             root.join("ENGINE_RELEASE.json"),
-            serde_json::to_vec(&json!({
+            serde_json::to_vec(&serde_json::json!({
                 "name": "Typsastra Enhanced Unicode Engine",
                 "version": ENHANCED_ENGINE_VERSION,
                 "target": "x86_64-pc-windows-msvc",
@@ -299,7 +299,7 @@ mod tests {
         )
         .expect("parse source manifest");
         let mut manifest = manifest;
-        manifest["typstCommit"] = json!("0000000000000000000000000000000000000000");
+        manifest["typstCommit"] = serde_json::json!("0000000000000000000000000000000000000000");
         fs::write(
             &manifest_path,
             serde_json::to_vec(&manifest).expect("serialize changed manifest"),
