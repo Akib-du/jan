@@ -151,7 +151,11 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
                 return Err("The downloaded enhanced Typst executable failed its version check.".into());
             }
             Ok::<(), String>(())
-        }).await.map_err(|e| format!("Typst installation task failed: {e}"))??;
+        }).await.map_err(|e| format!("Typsastra installation task failed: {e}"))??;
+
+        if !engine_package_ready(&engine_root(&app_handle)) {
+            return Err("The extracted Typsastra package failed its license and pinned source-manifest verification.".into());
+        }
 
         Ok(json!({
             "engine": "Typsastra Enhanced Unicode",
