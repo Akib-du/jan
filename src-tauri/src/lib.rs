@@ -24,6 +24,9 @@ mod gis_processing;
 mod gis_native;
 
 #[cfg(not(feature = "cli"))]
+mod typst_pdf;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -72,6 +75,10 @@ macro_rules! invoke_commands_with_extras {
         image_generation::generate_image,
         // Native local document generator file writer.
         document_generation::write_generated_document,
+        // Optional pinned Typst runtime for vector, searchable PDF generation.
+        typst_pdf::typst_engine_status,
+        typst_pdf::download_typst_engine,
+        typst_pdf::render_typst_pdf,
         // Jan-managed, on-demand GIS processing engine (WhiteboxTools).
         gis_processing::gis_engine_status,
         gis_processing::download_gis_engine,
