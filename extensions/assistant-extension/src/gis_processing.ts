@@ -4,7 +4,6 @@ import {
   type MCPTool,
   type MCPToolCallResult,
 } from '@janhq/core'
-import { invoke } from '@tauri-apps/api/core'
 
 type JsonObject = Record<string, unknown>
 type ToolProperty = Record<string, any>
@@ -45,9 +44,9 @@ function register(
   }))
 }
 
-async function engineStatus(): Promise<MCPToolCallResult> {
+async function engineStatus(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const status = await invoke<JsonObject>('gis_engine_status')
+    const status = await ctx.internal.nativeCommands.invoke<JsonObject>('gis_engine_status')
     return success(JSON.stringify(status, null, 2))
   } catch (error) {
     return failure(error, 'Could not read GIS engine status.')
@@ -64,9 +63,9 @@ async function downloadEngine(ctx: InternalExtensionContext): Promise<MCPToolCal
   }
 }
 
-async function listTools(): Promise<MCPToolCallResult> {
+async function listTools(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('list_gis_tools')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('list_gis_tools')
     const tools = typeof result.tools === 'string' ? result.tools : JSON.stringify(result, null, 2)
     return success('WhiteboxTools available tools:\n' + tools)
   } catch (error) {
@@ -74,14 +73,14 @@ async function listTools(): Promise<MCPToolCallResult> {
   }
 }
 
-async function toolHelp(input: unknown): Promise<MCPToolCallResult> {
+async function toolHelp(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
   const args = object(input)
   const toolName = typeof args?.tool_name === 'string' ? args.tool_name.trim() : ''
   if (!toolName || !/^[A-Za-z0-9]{1,100}$/.test(toolName)) {
     return failure('Provide an exact WhiteboxTools tool_name from list_jan_gis_tools.', 'Invalid tool name.')
   }
   try {
-    const help = await invoke<string>('gis_tool_help', { toolName })
+    const help = await ctx.internal.nativeCommands.invoke<string>('gis_tool_help', { toolName })
     return success(help)
   } catch (error) {
     return failure(error, 'Could not retrieve GIS tool help.')
@@ -99,7 +98,7 @@ async function runTool(ctx: InternalExtensionContext, input: unknown): Promise<M
     )
   }
   try {
-    const result = await invoke<JsonObject>('run_gis_tool', { toolName, parameters })
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('run_gis_tool', { toolName, parameters })
     const outputFiles = Array.isArray(result.output_files)
       ? result.output_files.filter((path): path is string => typeof path === 'string')
       : []
@@ -121,9 +120,9 @@ async function runTool(ctx: InternalExtensionContext, input: unknown): Promise<M
 }
 
 
-async function nativeEngineStatus(): Promise<MCPToolCallResult> {
+async function nativeEngineStatus(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('gis_native_status')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('gis_native_status')
     return success(JSON.stringify(result, null, 2))
   } catch (error) {
     return failure(error, 'Could not read the OSGeo4W GIS engine status.')
@@ -132,7 +131,7 @@ async function nativeEngineStatus(): Promise<MCPToolCallResult> {
 
 async function installNativeEngine(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('install_gis_native_engine')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('install_gis_native_engine')
     return success(JSON.stringify(result, null, 2))
   } catch (error) {
     ctx.log.error('[Jan OSGeo4W GIS Engine] installation failed:', error)
@@ -140,9 +139,9 @@ async function installNativeEngine(ctx: InternalExtensionContext): Promise<MCPTo
   }
 }
 
-async function listNativeTools(): Promise<MCPToolCallResult> {
+async function listNativeTools(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('list_gis_native_tools')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('list_gis_native_tools')
     return success(JSON.stringify(result, null, 2))
   } catch (error) {
     return failure(error, 'Could not list GDAL/OGR/PROJ tools.')
@@ -161,7 +160,7 @@ async function runNativeTool(ctx: InternalExtensionContext, input: unknown): Pro
     return failure('Provide tool_name, arguments, inputs, and outputs arrays. Use list_jan_gis_native_tools for the supported command list and placeholder examples.', 'Invalid native GIS operation.')
   }
   try {
-    const result = await invoke<JsonObject>('run_gis_native_tool', {
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('run_gis_native_tool', {
       toolName,
       arguments: commandArgs,
       inputs,
@@ -193,7 +192,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     'Check whether Jan’s optional local GIS processing engine (WhiteboxTools 2.4.0) is installed. It runs locally and does not create a separate GIS workspace UI.',
     {},
     [],
-    () => engineStatus()
+    () => engineStatus(ctx)
   )
 
   register(
@@ -211,7 +210,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     'List the exact geoprocessing tools provided by the installed WhiteboxTools engine. Call this before choosing a GIS operation; the result contains the engine’s supported tool names.',
     {},
     [],
-    () => listTools()
+    () => listTools(ctx)
   )
 
   register(
@@ -222,7 +221,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
       tool_name: { type: 'string', description: 'Exact tool name returned by list_jan_gis_tools.' },
     },
     ['tool_name'],
-    (args) => toolHelp(args)
+    (args) => toolHelp(ctx, args)
   )
 
   register(
@@ -231,7 +230,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     'Check Jan’s managed OSGeo4W engine. It provides GDAL raster processing, OGR vector data conversion and geometry operations, PROJ coordinate reference system tools, and GEOS-backed geometry support.',
     {},
     [],
-    () => nativeEngineStatus()
+    () => nativeEngineStatus(ctx)
   )
 
   register(
@@ -249,7 +248,7 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     'List the exact GDAL/OGR/PROJ commands currently available in Jan’s managed OSGeo4W engine, with safe file-placeholder examples. Use this before running a native GIS command.',
     {},
     [],
-    () => listNativeTools()
+    () => listNativeTools(ctx)
   )
 
   register(
