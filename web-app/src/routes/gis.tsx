@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownToLine, Eye, EyeOff, FileJson, FileUp, Layers3, Map,
   Minus, Plus, Save, Table2, Trash2,
@@ -116,7 +116,7 @@ function GISWorkspace() {
   const linePath = (coords: Position[], close = false) => coords.map((p, i) => {
     const q = project(p); return `${i ? 'L' : 'M'} ${q.x.toFixed(2)} ${q.y.toFixed(2)}`
   }).join(' ') + (close ? ' Z' : '')
-  const renderGeometry = (geometry: any, layer: Layer, feature: Feature, key: string): React.ReactNode => {
+  const renderGeometry = (geometry: any, layer: Layer, feature: Feature, key: string): ReactNode => {
     if (!geometry) return null
     const type = geometry.type
     const c = geometry.coordinates
