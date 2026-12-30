@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 14
+  private readonly CURRENT_MIGRATION_VERSION = 15
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -181,9 +181,32 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(14)
     }
 
+    if (currentVersion < 15) {
+      this.log.info('Running migration v15: Validate exact document word counts')
+      await this.migrateDocumentWordCountValidation()
+      await this.saveMigrationVersion(15)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
+  }
+
+  /** Add explicit target_word_count tool routing to existing stock document prompts. */
+  private async migrateDocumentWordCountValidation(): Promise<void> {
+    const previous = 'When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file. Pass the full unabridged body to the document tool.'
+    const replacement = 'When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file. ' + previous
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (!assistant.instructions.includes(previous) || assistant.instructions.includes('pass target_word_count')) continue
+      assistant.instructions = assistant.instructions.replace(previous, replacement)
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      } catch (error) {
+        this.log.error('Failed to migrate document word-count validation:', error)
+      }
+    }
   }
 
   /** Update existing assistant instructions to the native vector PDF workflow. */
