@@ -308,6 +308,52 @@ jobs:
           $slope = Join-Path $data 'slope.tif'
           & (Join-Path $testRoot 'bin\gdaldem.exe') slope $dem $slope -compute_edges
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path $slope)) { throw 'GDAL DEM slope processing failed' }
+          $ndviAsc = Join-Path $data 'ndvi.asc'
+          $ndviLines = @(
+            'ncols 10',
+            'nrows 10',
+            'xllcorner 500000',
+            'yllcorner 2699900',
+            'cellsize 10',
+            'NODATA_value -9999'
+          )
+          for ($row = 0; $row -lt 10; $row++) {
+            $values = @()
+            for ($column = 0; $column -lt 10; $column++) {
+              $value = -1.0 + (2.0 * ($row * 10 + $column) / 99.0)
+              $values += $value.ToString('0.000000', [System.Globalization.CultureInfo]::InvariantCulture)
+            }
+            $ndviLines += ($values -join ' ')
+          }
+          $ndviLines | Set-Content -Path $ndviAsc -Encoding ascii
+          $ndvi = Join-Path $data 'ndvi.tif'
+          & (Join-Path $testRoot 'bin\gdal_translate.exe') -of GTiff -a_srs EPSG:32646 $ndviAsc $ndvi
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndvi)) { throw 'GDAL NDVI test raster creation failed' }
+          $ndviInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json -mm -stats $ndvi | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL NDVI statistics inspection failed' }
+          $ndviInfo = $ndviInfoText | ConvertFrom-Json
+          if ($ndviInfo.bands.Count -ne 1 -or $ndviInfo.bands[0].minimum -ge $ndviInfo.bands[0].maximum) {
+            throw 'GDAL NDVI test raster did not produce a single variable band with valid statistics'
+          }
+          $ramp = Join-Path $data 'green-to-red.txt'
+          @'
+          nv 0 0 0 0
+          -1 0 128 0 255
+          -0.5 128 192 64 255
+          0 255 255 0 255
+          0.5 255 128 48 255
+          1 220 0 0 255
+          '@ | Set-Content -Path $ramp -Encoding ascii
+          $colorized = Join-Path $data 'ndvi-green-to-red.tif'
+          & (Join-Path $testRoot 'bin\gdaldem.exe') color-relief $ndvi $ramp $colorized -alpha -co COMPRESS=DEFLATE -co TILED=YES
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $colorized)) { throw 'GDAL NDVI green-to-red colour relief failed' }
+          $colorInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json $colorized | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL colourized NDVI GeoTIFF inspection failed' }
+          $colorInfo = $colorInfoText | ConvertFrom-Json
+          if ($colorInfo.bands.Count -ne 4) { throw 'GDAL colourized NDVI output is not RGBA' }
+          $ndviPreview = Join-Path $data 'ndvi-preview.png'
+          & (Join-Path $testRoot 'bin\gdal_translate.exe') -of PNG -outsize 10 10 $colorized $ndviPreview
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndviPreview)) { throw 'GDAL NDVI PNG preview creation failed' }
           $geojson = Join-Path $data 'points.geojson'
           @'
           {"type":"FeatureCollection","name":"points","features":[{"type":"Feature","properties":{"id":1},"geometry":{"type":"Point","coordinates":[90.0,24.0]}}]}
@@ -319,7 +365,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'OGR GEOS-backed ST_Buffer operation failed' }
           & (Join-Path $testRoot 'bin\projinfo.exe') EPSG:32646
           if ($LASTEXITCODE -ne 0) { throw 'PROJ CRS inspection failed' }
-          Write-Host 'PASS: GDAL raster creation/inspection/slope, OGR vector conversion/GEOS buffer, and PROJ CRS inspection.'
+          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'
 
       - name: Configure unsigned MSI-only build
         shell: bash
