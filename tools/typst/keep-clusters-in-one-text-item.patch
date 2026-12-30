@@ -1,18 +1,14 @@
 --- a/crates/typst-layout/src/inline/shaping.rs
 +++ b/crates/typst-layout/src/inline/shaping.rs
-@@ -344,14 +344,31 @@
-         let stroke = self.styles.resolve(TextElem::stroke);
-         let span_offset = self.styles.get(TextElem::span_offset);
-
+@@
 -        let mut i = 0;
 -        for ((font, y_offset, glyph_size), group) in self
 -            .glyphs
 -            .all()
 -            .group_by_key(|g| (g.font.clone(), g.y_offset, g.size))
-+        // A shaped cluster must remain one logical PDF text run even when
-+        // mark positioning gives its glyphs different vertical offsets.
-+        // Anchor each cluster to its first advancing glyph and keep the marks'
-+        // relative offsets inside that run.
++        // Keep the glyphs of a shaped cluster together in the PDF text layer.
++        // Marks can have distinct vertical offsets; anchor the run to its
++        // first advancing glyph and retain each mark's relative offset.
 +        let cluster_runs: Vec<_> = self
 +            .glyphs
 +            .all()
@@ -37,29 +33,16 @@
 -            for glyph in group {
 +            let mut range = group[0].0.range.clone();
 +            for (glyph, _) in group {
-                 range.start = range.start.min(glyph.range.start);
-                 range.end = range.end.max(glyph.range.end);
-             }
-@@ -359,7 +376,7 @@
+@@
 -            let pos = Point::new(offset, top + shift - y_offset.at(size));
 +            let pos = Point::new(offset, top + shift - baseline.at(size));
-             let glyphs: Vec<Glyph> = group
-                 .iter()
+@@
 -                .map(|shaped: &ShapedGlyph| {
 +                .map(|&(shaped, _)| {
-                     // Whether the glyph is _not_ trimmed end-of-line whitespace
-                     // Trimmed whitespace has its advance width and offset zeroed out
-                     // and is not taken into account for justification.
-@@ -427,7 +444,12 @@
-                         x_advance,
-                         x_offset,
-                         y_advance: Em::zero(),
+@@
 -                        y_offset: Em::zero(),
-+                        // Store mark placement relative to the cluster baseline.
++                        // Position this glyph relative to its cluster anchor.
 +                        y_offset: Em::from_abs(
 +                            (shaped.y_offset - baseline).at(size),
 +                            glyph_size,
 +                        ),
-                         range: (shaped.range.start - range.start).saturating_as()
-                             ..(shaped.range.end - range.start).saturating_as(),
-                         span,
