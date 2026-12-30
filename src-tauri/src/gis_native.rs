@@ -21,8 +21,8 @@ const OSGEO4W_SITE: &str = "https://download.osgeo.org/osgeo4w/v2/";
 #[cfg(windows)]
 const MAX_SETUP_BYTES: usize = 32 * 1024 * 1024;
 const ALLOWED_TOOLS: &[&str] = &[
-    "gdalinfo", "gdal_translate", "gdalwarp", "gdal_rasterize",
-    "gdaldem", "gdalbuildvrt", "gdal_contour", "ogrinfo",
+    "gdalinfo", "gdal_create", "gdal_translate", "gdalwarp", "gdal_rasterize",
+    "gdaladdo", "gdal_grid", "gdaltransform", "gdaldem", "gdalbuildvrt", "gdal_contour", "ogrinfo",
     "ogr2ogr", "gdalsrsinfo", "projinfo",
 ];
 
