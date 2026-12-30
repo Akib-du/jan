@@ -4,7 +4,6 @@ import {
   type MCPTool,
   type MCPToolCallResult,
 } from '@janhq/core'
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 
 const GENERATE_TOOL = 'generate_image_with_jan'
 const LIST_TOOL = 'list_jan_image_models'
@@ -78,7 +77,7 @@ async function generateWithJan(
   try {
     const configuredModel = await ctx.settings.get('image_default_model')
     const modelFile = args.model_file || (typeof configuredModel === 'string' ? configuredModel.trim() : '')
-    const path = await invoke<string>('generate_image', {
+    const path = await ctx.internal.nativeCommands.invoke<string>('generate_image', {
       prompt: args.prompt,
       negativePrompt: args.negative_prompt ?? '',
       modelFile: modelFile || undefined,
@@ -88,7 +87,7 @@ async function generateWithJan(
       cfgScale: args.cfg_scale,
       seed: args.seed,
     })
-    const imageUrl = convertFileSrc(path)
+    const imageUrl = ctx.internal.nativeCommands.convertFileSrc(path)
     return {
       error: '',
       content: [{
@@ -106,11 +105,11 @@ async function generateWithJan(
   }
 }
 
-async function listModels(): Promise<MCPToolCallResult> {
+async function listModels(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
     const [models, status] = await Promise.all([
-      invoke<unknown[]>('list_image_models'),
-      invoke<JsonObject>('image_engine_status'),
+      ctx.internal.nativeCommands.invoke<unknown[]>('list_image_models'),
+      ctx.internal.nativeCommands.invoke<JsonObject>('image_engine_status'),
     ])
     const rows = (models ?? []).map((item) => {
       const model = asObject(item) ?? {}
@@ -131,7 +130,7 @@ async function listModels(): Promise<MCPToolCallResult> {
   }
 }
 
-async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
+async function downloadModel(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
   const args = asObject(input)
   const modelId = typeof args?.model_id === 'string' ? args.model_id : ''
   if (modelId !== 'sd15-fp16' && modelId !== 'flux1-schnell-q2_k' && modelId !== 'flux1-dev-q2_k') {
@@ -139,7 +138,7 @@ async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
     return { error: message, content: [{ type: 'text', text: message }] }
   }
   try {
-    const model = await invoke<JsonObject>('download_image_model', { modelId })
+    const model = await ctx.internal.nativeCommands.invoke<JsonObject>('download_image_model', { modelId })
     return {
       error: '',
       content: [{
@@ -155,9 +154,9 @@ async function downloadModel(input: unknown): Promise<MCPToolCallResult> {
   }
 }
 
-async function imageEngineStatus(): Promise<MCPToolCallResult> {
+async function imageEngineStatus(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const status = await invoke<JsonObject>('image_engine_status')
+    const status = await ctx.internal.nativeCommands.invoke<JsonObject>('image_engine_status')
     return {
       error: '',
       content: [{
@@ -223,7 +222,7 @@ export function registerImageGenerationTools(ctx: InternalExtensionContext): voi
     'List Jan’s curated image-model catalogue, including downloadable and installed models, plus locally imported files. Also check whether Jan’s bundled image engine is available.',
     {},
     [],
-    () => listModels()
+    () => listModels(ctx)
   )
 
   registerTool(
@@ -234,7 +233,7 @@ export function registerImageGenerationTools(ctx: InternalExtensionContext): voi
       model_id: { type: 'string', enum: ['sd15-fp16', 'flux1-schnell-q2_k', 'flux1-dev-q2_k'], description: 'Model identifier: sd15-fp16, flux1-schnell-q2_k, or flux1-dev-q2_k.' },
     },
     ['model_id'],
-    (args) => downloadModel(args)
+    (args) => downloadModel(ctx, args)
   )
 
   registerTool(
@@ -243,6 +242,6 @@ export function registerImageGenerationTools(ctx: InternalExtensionContext): voi
     'Check whether Jan’s built-in native image-generation engine is installed and show its model/output folders.',
     {},
     [],
-    () => imageEngineStatus()
+    () => imageEngineStatus(ctx)
   )
 }
