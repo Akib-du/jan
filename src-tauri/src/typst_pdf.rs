@@ -58,7 +58,7 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
     #[cfg(not(windows))]
     {
         let _ = app_handle;
-        return Err("The managed Typst runtime currently supports Windows x64.".into());
+        Err("The managed Typst runtime currently supports Windows x64.".into())
     }
     #[cfg(windows)]
     {
