@@ -33,8 +33,19 @@ function parseArgs(value: unknown): Args | undefined {
 }
 
 export function countDocumentWords(content: string): number {
+  const lines = content.split('\n')
+  const withoutContents: string[] = []
+  let skippingContents = false
+  for (const line of lines) {
+    if (/^#{1,6}\s*(?:table of contents|contents)\s*$/i.test(line.trim())) {
+      skippingContents = true
+      continue
+    }
+    if (skippingContents && /^#{1,6}\s+/.test(line.trim())) skippingContents = false
+    if (!skippingContents) withoutContents.push(line)
+  }
   const fence = String.fromCharCode(96).repeat(3)
-  const body = content
+  const body = withoutContents.join('\n')
     .replace(new RegExp(fence + '[\\s\\S]*?' + fence, 'g'), ' ')
     .replace(/^#{1,6}\s*(?:references|bibliography)\s*$[\s\S]*/gim, ' ')
     .replace(/^#{1,6}\s+.*$/gm, ' ')
