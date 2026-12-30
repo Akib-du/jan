@@ -1,5 +1,5 @@
 //! Native Typst PDF backend for vector-first, searchable documents.
-//! The optional Typsastra Enhanced Unicode CLI is downloaded from its pinned, Apache-2.0 licensed third-party release.
+//! The patched Typsastra Enhanced Unicode CLI is bundled with the Windows MSI and installed into app data on demand.
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
