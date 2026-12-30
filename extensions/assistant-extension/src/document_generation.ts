@@ -311,7 +311,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
       case 'pdf': {
         const engine = await ctx.internal.nativeCommands.invoke<JsonObject>('typst_engine_status')
         if (engine.available !== true) {
-          throw new Error('The native vector PDF engine is not installed. Check get_jan_pdf_engine_status, explain the optional Typst download to the user, and ask permission before calling download_jan_pdf_engine.')
+          throw new Error('The Typsastra Enhanced Unicode PDF engine is not installed. Check get_jan_pdf_engine_status, explain that the optional approximately 23 MB Windows x64 Apache-2.0 experimental third-party package is based on Typst 0.15.1 and is not an official Typst binary, and ask permission before calling download_jan_pdf_engine.')
         }
         contentBase64 = await pdf(ctx, title, args.content)
         break
