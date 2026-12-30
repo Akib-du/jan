@@ -55,6 +55,7 @@ export type JanNativeCommand =
   | 'install_gis_native_engine'
   | 'list_gis_native_tools'
   | 'run_gis_native_tool'
+  | 'render_raster_thematic_map'
 
 export interface NativeCommandsBridge {
   invoke<T = unknown>(
