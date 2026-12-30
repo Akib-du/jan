@@ -257,8 +257,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
       case 'pptx': contentBase64 = pptx(title, args.content); break
     }
     const path = await invoke<string>('write_generated_document', { filename, contentBase64 })
-    const pdfNote = args.format === 'pdf' ? '\nNote: PDF pages are rasterized at high resolution for reliable Bengali shaping and figure rendering; PDF text is not selectable or searchable. Use DOCX when editable/searchable text is required.' : ''
-    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + pdfNote }] }
+    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + (args.format === 'pdf' ? '\nPDF uses vector text and graphics; text is selectable and searchable.' : '') }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     ctx.log.error('[Jan Document Generator] failed:', message)
@@ -266,10 +265,55 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
   }
 }
 
+async function typstEngineStatus(): Promise<MCPToolCallResult> {
+  try {
+    const result = await invoke<JsonObject>('typst_engine_status')
+    return { error: '', content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message, content: [{ type: 'text', text: message }] }
+  }
+}
+
+async function downloadTypstEngine(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
+  try {
+    const result = await invoke<JsonObject>('download_typst_engine')
+    return { error: '', content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    ctx.log.error('[Jan Typst PDF Engine] installation failed:', message)
+    return { error: message, content: [{ type: 'text', text: message }] }
+  }
+}
+
 export function registerDocumentGenerationTool(ctx: InternalExtensionContext): void {
+  const pdfStatusTool: MCPTool = {
+    name: 'get_jan_pdf_engine_status',
+    description: 'Check whether Jan’s optional native Typst PDF engine is installed. It creates vector-first PDFs with searchable/selectable text and Bengali shaping.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+    server: RAG_INTERNAL_SERVER,
+  }
+  ctx.subscriptions.add(ctx.internal.tools.register({
+    name: 'get_jan_pdf_engine_status',
+    definition: () => pdfStatusTool,
+    call: () => typstEngineStatus(),
+  }))
+
+  const pdfInstallTool: MCPTool = {
+    name: 'download_jan_pdf_engine',
+    description: 'Download the pinned official Typst Windows x64 runtime (about 22 MB), verify its SHA-256 digest, and install it into Jan’s own application data folder. This is an optional download; call only after the user explicitly approves.',
+    inputSchema: { type: 'object', properties: {}, required: [] },
+    server: RAG_INTERNAL_SERVER,
+  }
+  ctx.subscriptions.add(ctx.internal.tools.register({
+    name: 'download_jan_pdf_engine',
+    definition: () => pdfInstallTool,
+    call: () => downloadTypstEngine(ctx),
+  }))
+
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. If the user specifies a word count or minimum length, keep the generated content close to that target; retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the PDF renderer creates styled tables, pagination, page numbers, and high-resolution pages. Bengali and mixed Bengali-English are supported in PDF through the desktop WebView\'s complex-script text shaping and the Nirmala UI/Noto Sans Bengali/Vrinda font fallback; preserve Bengali Unicode exactly. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
+    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. If the user specifies a word count or minimum length, keep the generated content close to that target; retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the native Typst engine creates a vector-first, paginated PDF with selectable/searchable text and vector tables, charts, and flow diagrams. Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback; preserve Bengali Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If Typst is missing, explain that its optional approximately 22 MB official runtime must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
