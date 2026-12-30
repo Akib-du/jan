@@ -13,6 +13,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { PlatformMetaKey } from '@/containers/PlatformMetaKey'
 import React, { useRef } from 'react'
 import {
+  Map,
   SearchIcon,
   type SearchIconHandle,
 } from '@/components/animated-icon/search'
@@ -126,6 +127,11 @@ const getNavMainItems = (
         <Kbd className="bg-transparent size-3 uppercase">{PlatformShortcuts[ShortcutAction.SEARCH].key} </Kbd>
       </KbdGroup>
     ),
+  },
+  {
+    title: 'GIS Workspace',
+    url: route.gis,
+    icon: Map,
   },
   {
     title: 'common:hub',
