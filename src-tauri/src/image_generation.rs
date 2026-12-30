@@ -361,8 +361,11 @@ pub async fn download_image_model<R: Runtime>(
             if actual_hash.eq_ignore_ascii_case(SD15_FP16_SHA256) {
                 return catalog_model(&app_handle);
             }
-            let _ = tokio::fs::remove_file(&destination).await;
         }
+        // Remove truncated or checksum-mismatched files before the atomic
+        // rename; Windows does not replace an existing destination file.
+        tokio::fs::remove_file(&destination).await
+            .map_err(|e| format!("Could not remove the invalid existing SD 1.5 model: {e}"))?;
     }
 
     let partial = directory.join(format!("{SD15_FP16_FILENAME}.part"));
