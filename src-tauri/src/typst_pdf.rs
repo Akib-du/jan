@@ -30,7 +30,23 @@ fn engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 }
 
 fn bundled_engine_root<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
-    app.path().resource_dir().ok().map(|path| path.join("typst-engine"))
+    app.path()
+        .resource_dir()
+        .ok()
+        .and_then(|resource_dir| find_bundled_engine_root(&resource_dir))
+}
+
+// Tauri preserves the source directory structure for array-style bundle
+// resources. The Windows config currently stages resources/typst-engine/**
+// beneath the app resource directory, while older/custom bundles may place
+// the engine directly at typst-engine/. Accept both layouts.
+fn find_bundled_engine_root(resource_dir: &Path) -> Option<PathBuf> {
+    [
+        resource_dir.join("typst-engine"),
+        resource_dir.join("resources").join("typst-engine"),
+    ]
+    .into_iter()
+    .find(|path| engine_package_ready(path))
 }
 
 fn active_engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
@@ -249,6 +265,24 @@ mod tests {
             .expect("serialize source manifest"),
         )
         .expect("write source manifest");
+    }
+
+    #[test]
+    fn bundled_engine_lookup_accepts_tauri_preserved_resources_directory() {
+        let resource_dir = temp_engine_root("resource-layout");
+        let nested = resource_dir.join("resources").join("typst-engine");
+        write_valid_package(&nested);
+        assert_eq!(find_bundled_engine_root(&resource_dir), Some(nested));
+        let _ = fs::remove_dir_all(resource_dir);
+    }
+
+    #[test]
+    fn bundled_engine_lookup_accepts_direct_resources_directory() {
+        let resource_dir = temp_engine_root("direct-resource-layout");
+        let direct = resource_dir.join("typst-engine");
+        write_valid_package(&direct);
+        assert_eq!(find_bundled_engine_root(&resource_dir), Some(direct));
+        let _ = fs::remove_dir_all(resource_dir);
     }
 
     #[test]
