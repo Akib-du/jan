@@ -176,7 +176,7 @@ class Assistants implements AssistantService {
 
   /** Add document length and completeness requirements to Jan-managed prompts. */
   private async migrateDocumentContentCompleteness(): Promise<void> {
-    const marker = '\n\\nDOCUMENT CONTENT COMPLETENESS:'
+    const marker = '\n\nDOCUMENT CONTENT COMPLETENESS:'
     const section = [
       'DOCUMENT CONTENT COMPLETENESS:',
       'When creating a document, write the complete requested content before calling generate_document_with_jan. Do not answer a requested report with an outline, abstract-only response, short summary, or a few generic paragraphs unless the user explicitly asks for that. Treat requested word counts as real requirements: target the requested count closely (normally within ±5%), and never silently substitute a much shorter document. If the user asks for 200 words, produce approximately 200 substantive words; if they ask for 1,000 words, produce approximately 1,000 substantive words. Include all requested sections and develop each with relevant explanations, evidence, examples, methods, interpretation, limitations, and references as appropriate. Do not count headings, table-of-contents entries, or references as body words unless the user says otherwise. Before generating the file, check that the content is complete, that no requested section is missing, and that it has not been truncated. If a platform or context limit prevents the requested length, state the limitation and ask to split the document rather than silently shortening it. Pass the full unabridged body to the document tool.'
@@ -185,7 +185,7 @@ class Assistants implements AssistantService {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
         if (!assistant.instructions.includes('DOCUMENT GENERATION ROUTING:') || assistant.instructions.includes(marker)) continue
-        const gisMarker = '\n\\nGIS PROCESSING ROUTING:'
+        const gisMarker = '\n\nGIS PROCESSING ROUTING:'
         const position = assistant.instructions.indexOf(gisMarker)
         assistant.instructions = position >= 0
           ? assistant.instructions.slice(0, position) + '\n\n' + section + assistant.instructions.slice(position)
