@@ -7,19 +7,23 @@ use crate::core::{
     filesystem::grants::ReadGrants,
 };
 use serde_json::{json, Value};
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    io::Cursor,
     path::{Path, PathBuf},
     process::Command,
 };
+#[cfg(windows)]
+use std::io::Cursor;
 use tauri::{AppHandle, Manager, Runtime};
 use uuid::Uuid;
 
 const ENGINE_VERSION: &str = "2.4.0";
+#[cfg(windows)]
 const WINDOWS_URL: &str =
     "https://www.whiteboxgeo.com/WBT_Windows/WhiteboxTools_win_amd64.zip";
+#[cfg(windows)]
 const WINDOWS_SHA256: &str =
     "2b39f0fc90f73b295467850bd470bfacd3dab34e84b8550c049d30b4f7600d6b";
 
@@ -77,6 +81,7 @@ pub fn gis_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> Value {
     status_value(&app_handle)
 }
 
+#[cfg(windows)]
 fn extract_verified_archive(bytes: Vec<u8>, root: &Path) -> Result<PathBuf, String> {
     let mut hasher = Sha256::new();
     hasher.update(&bytes);

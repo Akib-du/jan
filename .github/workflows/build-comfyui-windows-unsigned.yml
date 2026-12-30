@@ -164,18 +164,21 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $url = 'https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.2.0/typsastra-enhanced-unicode-v0.2.0-x86_64-pc-windows-msvc.zip'
+          $url = 'https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.4.1/typsastra-enhanced-unicode-v0.4.1-x86_64-pc-windows-msvc.zip'
           $zip = Join-Path $env:RUNNER_TEMP 'typst-test.zip'
           $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
           Invoke-WebRequest -Uri $url -OutFile $zip
           $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expected = '32b51356c8655925b6780c508afa00688dbf6d7203d6551150b5d70f084c909b'
+          $expected = '7d3191d8d09a514e596762d785e9d68042dcbdb493104eee5aba85df0b2122c1'
           if ($actual -ne $expected) { throw "Typsastra Enhanced Unicode SHA-256 mismatch: $actual" }
           Expand-Archive -Path $zip -DestinationPath $root -Force
           $typst = Get-ChildItem -Path $root -Filter 'typst.exe' -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $typst) { throw 'typst.exe was not found in the Typsastra release archive' }
           if (-not (Get-ChildItem -Path $root -Filter 'LICENSE' -Recurse | Select-Object -First 1)) { throw 'The bundled Apache-2.0 LICENSE was not found' }
-          if (-not (Get-ChildItem -Path $root -Filter 'ENGINE_RELEASE.json' -Recurse | Select-Object -First 1)) { throw 'The pinned engine source metadata was not found' }
+          $metadataFile = Get-ChildItem -Path $root -Filter 'ENGINE_RELEASE.json' -Recurse | Select-Object -First 1
+          if (-not $metadataFile) { throw 'The pinned engine source metadata was not found' }
+          $metadata = Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json
+          if ($metadata.schemaVersion -ne 1 -or $metadata.name -ne 'Typsastra Enhanced Unicode Engine' -or $metadata.version -ne '0.4.1' -or $metadata.typstVersion -ne '0.15.1' -or $metadata.target -ne 'x86_64-pc-windows-msvc' -or $metadata.executable -ne 'typst.exe' -or $metadata.typstCommit -ne 'e3a60d5aa897d718b465efc3de0031c7d74efb3b' -or $metadata.krillaCommit -ne 'bb0873416484587814b9ecb682e262056f8effe2' -or $metadata.license -ne 'Apache-2.0') { throw 'Typsastra metadata did not match the pinned v0.4.1 Windows release' }
           $source = Join-Path $root 'vector-test.typ'
           $svg = Join-Path $root 'chart.svg'
           @'
@@ -192,7 +195,7 @@ jobs:
           #set text(font: ("Nirmala UI", "Noto Sans Bengali", "Arial"), size: 11pt, lang: "bn", region: "BD")
           = Vector PDF verification
           This sentence must remain selectable: Selectable vector text.
-          বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র, প্র, ক্র, ত্র।
+          #strong[বাংলা] অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র, প্র, ক্র, ত্র।
           #table(columns: 2, [Parameter], [Value], [CRS], [EPSG:32646])
           #image("chart.svg", width: 100%)
           '@ | Set-Content -Path $source -Encoding utf8

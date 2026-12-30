@@ -16,11 +16,11 @@ use tauri::{AppHandle, Runtime};
 use uuid::Uuid;
 
 const TYPST_VERSION: &str = "0.15.1";
-const ENHANCED_ENGINE_VERSION: &str = "0.2.0";
+const ENHANCED_ENGINE_VERSION: &str = "0.4.1";
 #[cfg(windows)]
-const TYPST_URL: &str = "https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.2.0/typsastra-enhanced-unicode-v0.2.0-x86_64-pc-windows-msvc.zip";
+const TYPST_URL: &str = "https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.4.1/typsastra-enhanced-unicode-v0.4.1-x86_64-pc-windows-msvc.zip";
 #[cfg(windows)]
-const TYPST_SHA256: &str = "32b51356c8655925b6780c508afa00688dbf6d7203d6551150b5d70f084c909b";
+const TYPST_SHA256: &str = "7d3191d8d09a514e596762d785e9d68042dcbdb493104eee5aba85df0b2122c1";
 #[cfg(windows)]
 const MAX_ARCHIVE_BYTES: usize = 40 * 1024 * 1024;
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
@@ -55,15 +55,16 @@ fn engine_package_ready(root: &Path) -> bool {
         return false;
     };
     let field = |key: &str| manifest.get(key).and_then(serde_json::Value::as_str);
-    field("name") == Some("Typsastra Enhanced Unicode Engine")
+    manifest.get("schemaVersion").and_then(serde_json::Value::as_u64) == Some(1)
+        && field("name") == Some("Typsastra Enhanced Unicode Engine")
         && field("version") == Some(ENHANCED_ENGINE_VERSION)
         && field("typstVersion") == Some(TYPST_VERSION)
         && field("target") == Some("x86_64-pc-windows-msvc")
         && field("executable") == Some("typst.exe")
         && field("typstRepository") == Some("Sovichea/typst")
-        && field("typstCommit") == Some("ed70c365edc912efd0f30cbce8ddbbbc0551243e")
+        && field("typstCommit") == Some("e3a60d5aa897d718b465efc3de0031c7d74efb3b")
         && field("krillaRepository") == Some("Sovichea/krilla")
-        && field("krillaCommit") == Some("0cf4da659c6bae966fcec71e26d6d937185c95c9")
+        && field("krillaCommit") == Some("bb0873416484587814b9ecb682e262056f8effe2")
         && field("license") == Some("Apache-2.0")
 }
 
@@ -76,7 +77,7 @@ pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::
         "engineVersion": ENHANCED_ENGINE_VERSION,
         "typstVersion": TYPST_VERSION,
         "license": "Apache-2.0",
-        "source": "Sovichea/typsastra enhanced-unicode-v0.2.0",
+        "source": "Sovichea/typsastra enhanced-unicode-v0.4.1",
         "available": engine_package_ready(&root),
         "executable": exe.to_string_lossy(),
         "purpose": "Vector PDF output with searchable/selectable logical Unicode text for complex scripts."
@@ -162,7 +163,7 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
             "engineVersion": ENHANCED_ENGINE_VERSION,
             "typstVersion": TYPST_VERSION,
             "license": "Apache-2.0",
-            "source": "Sovichea/typsastra enhanced-unicode-v0.2.0",
+            "source": "Sovichea/typsastra enhanced-unicode-v0.4.1",
             "available": true,
             "executable": executable(&app_handle).to_string_lossy(),
             "message": "Typsastra Enhanced Unicode engine downloaded, SHA-256 verified, license and source metadata preserved, and Typst CLI version checked."
@@ -256,15 +257,16 @@ mod tests {
         fs::write(
             root.join("ENGINE_RELEASE.json"),
             serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 1,
                 "name": "Typsastra Enhanced Unicode Engine",
                 "version": ENHANCED_ENGINE_VERSION,
                 "target": "x86_64-pc-windows-msvc",
                 "executable": "typst.exe",
                 "typstVersion": TYPST_VERSION,
                 "typstRepository": "Sovichea/typst",
-                "typstCommit": "ed70c365edc912efd0f30cbce8ddbbbc0551243e",
+                "typstCommit": "e3a60d5aa897d718b465efc3de0031c7d74efb3b",
                 "krillaRepository": "Sovichea/krilla",
-                "krillaCommit": "0cf4da659c6bae966fcec71e26d6d937185c95c9",
+                "krillaCommit": "bb0873416484587814b9ecb682e262056f8effe2",
                 "license": "Apache-2.0"
             }))
             .expect("serialize source manifest"),
