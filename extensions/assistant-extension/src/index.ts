@@ -382,18 +382,18 @@ class Assistants implements AssistantService {
       'HARD RULE — when the user asks to make, prepare, render, or create a thematic map from a continuous raster/GeoTIFF (including NDVI, NDWI, NDBI, LST, rainfall, elevation, or similar), call create_jan_raster_thematic_map. Do not use image generation, shell commands, simulated data, or a hand-drawn substitute.',
       'Use the exact user-attached or explicitly selected absolute file path. First check get_jan_gis_native_engine_status; if OSGeo4W is unavailable, explain that Jan needs the optional GDAL/OGR/PROJ engine and ask permission before calling install_jan_gis_native_engine. Never install it without approval.',
       'For a georeferenced single-band continuous GeoTIFF, call create_jan_raster_thematic_map directly. Leave minimum and maximum unset for an automatic stretch from the raster statistics unless the user specifies both values. The default low-to-high colour ramp is green → light green → yellow → orange → red. Return the actual SVG map preview and the generated PNG and georeferenced colour GeoTIFF paths. Report the actual stretch, CRS, dimensions, and any scale-bar limitation. If the renderer rejects the raster (for example, multi-band or missing georeferencing), explain the exact reason instead of fabricating a map.'
-    ].join('\\n')
+    ].join('\n')
     const marker = 'RASTER THEMATIC MAPS:'
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (typeof assistant.instructions !== 'string' ||
           !assistant.instructions.includes('GIS PROCESSING ROUTING:') ||
           assistant.instructions.includes(marker)) continue
-      const beforeHumour = '\\n\\nB A N G L I S H UNDERSTANDING AND HUMOUR:'
+      const beforeHumour = '\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:'
       const position = assistant.instructions.indexOf(beforeHumour)
       assistant.instructions = position >= 0
-        ? assistant.instructions.slice(0, position) + '\\n\\n' + section + assistant.instructions.slice(position)
-        : assistant.instructions + '\\n\\n' + section
+        ? assistant.instructions.slice(0, position) + '\n\n' + section + assistant.instructions.slice(position)
+        : assistant.instructions + '\n\n' + section
       const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
       try {
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
