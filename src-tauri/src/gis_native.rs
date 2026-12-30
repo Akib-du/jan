@@ -462,6 +462,8 @@ fn raster_map_svg(
     preview_base64: &str,
     raster_width: u64,
     raster_height: u64,
+    source_width: u64,
+    source_height: u64,
     minimum: f64,
     maximum: f64,
     crs_label: &str,
@@ -540,7 +542,7 @@ fn raster_map_svg(
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="1160" viewBox="0 0 1600 1160">
 <defs>
   <linearGradient id="raster-ramp" x1="0%" y1="0%" x2="100%" y2="0%">
-    <stop offset="0%" stop-color="#008000"/><stop offset="25%" stop-color="#80c050"/><stop offset="50%" stop-color="#ffff00"/><stop offset="75%" stop-color="#ff8040"/><stop offset="100%" stop-color="#dc0000"/>
+    <stop offset="0%" stop-color="#008000"/><stop offset="25%" stop-color="#80c040"/><stop offset="50%" stop-color="#ffff00"/><stop offset="75%" stop-color="#ff8030"/><stop offset="100%" stop-color="#dc0000"/>
   </linearGradient>
 </defs>
 <rect width="1600" height="1160" fill="#ffffff"/>
@@ -579,8 +581,8 @@ fn raster_map_svg(
         middle_label = short_number((minimum + maximum) / 2.0),
         maximum_label = short_number(maximum),
         crs = crs,
-        width = raster_width,
-        height = raster_height,
+        width = source_width,
+        height = source_height,
         source = source,
         extent_text = svg_escape(&extent_text),
         scale_note = svg_escape(&scale_note),
@@ -727,6 +729,8 @@ fn render_raster_map_blocking<R: Runtime>(
         &preview_base64,
         preview_width,
         preview_height,
+        raster_width,
+        raster_height,
         minimum,
         maximum,
         &crs_label,
@@ -769,4 +773,56 @@ pub async fn render_raster_thematic_map<R: Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         render_raster_map_blocking(app_handle, input_path, title, minimum, maximum)
     }).await.map_err(|error| format!("Raster thematic map task failed: {error}"))?
+}
+
+
+#[cfg(test)]
+mod raster_map_tests {
+    use super::*;
+
+    #[test]
+    fn computes_extent_from_all_four_raster_corners() {
+        let transform = [100.0, 10.0, 0.0, 200.0, 0.0, -10.0];
+        assert_eq!(raster_extent(&transform, 20, 10), (100.0, 100.0, 300.0, 200.0));
+    }
+
+    #[test]
+    fn estimates_geographic_pixel_width_at_raster_centre() {
+        let transform = [90.0, 0.001, 0.0, 24.0, 0.0, -0.001];
+        let metres = metres_per_pixel(&transform, 100, r#"GEOGCRS["WGS 84"]"#)
+            .expect("geographic scale estimate");
+        assert!(metres > 90.0 && metres < 110.0);
+    }
+
+    #[test]
+    fn map_layout_embeds_real_preview_and_reports_source_dimensions() {
+        let svg = raster_map_svg(
+            "NDVI <Study Area>",
+            "AA==",
+            800,
+            400,
+            4000,
+            2000,
+            -1.0,
+            1.0,
+            "EPSG:32646",
+            (300000.0, 2500000.0, 304000.0, 2502000.0),
+            Some(10.0),
+            true,
+            false,
+            "ndvi.tif",
+        );
+        assert!(svg.contains("NDVI &lt;Study Area&gt;"));
+        assert!(svg.contains("data:image/png;base64,AA=="));
+        assert!(svg.contains("4000 × 2000 pixels"));
+        assert!(svg.contains("Green → red colour ramp"));
+        assert!(svg.contains("stop-color="#008000""));
+        assert!(svg.contains("ndvi.tif"));
+    }
+
+    #[test]
+    fn scale_length_uses_readable_round_distances() {
+        assert_eq!(nice_scale_length(850.0), Some(500.0));
+        assert_eq!(nice_scale_length(0.0), None);
+    }
 }
