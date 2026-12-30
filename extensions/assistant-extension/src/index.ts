@@ -211,7 +211,7 @@ class Assistants implements AssistantService {
 
   /** Update existing assistant instructions to the native vector PDF workflow. */
   private async migrateVectorPdfInstructions(): Promise<void> {
-    const previous = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    const previous = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
     const replacement = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
@@ -239,6 +239,7 @@ class Assistants implements AssistantService {
     ].join('\n')
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
+      if (typeof assistant.instructions !== 'string') continue
       const start = assistant.instructions.indexOf(startMarker)
       const end = assistant.instructions.indexOf(endMarker, start + startMarker.length)
       if (start < 0 || end < 0 || !assistant.instructions.includes('The current WhiteboxTools 2.4 backend directly accepts')) continue
