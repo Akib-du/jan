@@ -33,6 +33,38 @@ export type LoopbackFetch = (
 ) => Promise<Response>
 
 /**
+ * Native commands that the Jan host exposes to its trusted built-in extensions.
+ * Third-party extensions never receive this bridge; they use the permission-
+ * checked public ExtensionContext instead.
+ */
+export type JanNativeCommand =
+  | 'generate_image'
+  | 'list_image_models'
+  | 'image_engine_status'
+  | 'download_image_model'
+  | 'write_generated_document'
+  | 'typst_engine_status'
+  | 'download_typst_engine'
+  | 'render_typst_pdf'
+  | 'gis_engine_status'
+  | 'download_gis_engine'
+  | 'list_gis_tools'
+  | 'gis_tool_help'
+  | 'run_gis_tool'
+  | 'gis_native_status'
+  | 'install_gis_native_engine'
+  | 'list_gis_native_tools'
+  | 'run_gis_native_tool'
+
+export interface NativeCommandsBridge {
+  invoke<T = unknown>(
+    command: JanNativeCommand,
+    args?: Record<string, unknown>
+  ): Promise<T>
+  convertFileSrc(path: string): string
+}
+
+/**
  * The context in-process built-ins receive. `internal` reaches host
  * facilities that third-party extensions never get; it carries no stability
  * guarantee and lives here rather than in `@janhq/extension-api` for that
@@ -50,5 +82,7 @@ export interface InternalExtensionContext extends ExtensionContext {
     /** Tools offered under their plain names and never prompted for. */
     readonly tools: InternalToolRegistry
     readonly loopbackFetch: LoopbackFetch
+    /** Trusted host bridge for the built-in extension's registered native commands. */
+    readonly nativeCommands: NativeCommandsBridge
   }
 }
