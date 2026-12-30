@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 16
+  private readonly CURRENT_MIGRATION_VERSION = 17
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -193,6 +193,12 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(16)
     }
 
+    if (currentVersion < 17) {
+      this.log.info('Running migration v17: Use the bundled Bengali-safe PDF engine')
+      await this.migrateBundledPdfEngineInstructions()
+      await this.saveMigrationVersion(17)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
@@ -221,7 +227,7 @@ class Assistants implements AssistantService {
     const previousWebView = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
     const previousRichWebView = 'PDF supports Bengali and mixed Bengali-English through the desktop WebView complex-script text shaper and Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
     const replacementRichWebView = 'PDF uses the Typsastra Enhanced Unicode export engine (based on Typst 0.15.1) for vector text and selectable/searchable logical Unicode text. Bengali and mixed Bengali-English use Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback; preserve the authored Bengali Unicode exactly.'
-    const replacement = "Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly."
+    const replacement = "Before PDF generation, call get_jan_pdf_engine_status. The Windows x64 Jan MSI bundles the patched Typsastra Enhanced Unicode engine (Typst 0.15.1 plus Jan’s cluster-preserving text-shaping patch). If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the verified bundled engine into Jan’s application data folder and does not download anything from the internet. PDFs use vector text and graphics with selectable/searchable logical Unicode text; preserve Bengali and mixed Bengali-English Unicode exactly."
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (typeof assistant.instructions !== 'string') continue
@@ -236,6 +242,32 @@ class Assistants implements AssistantService {
           await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
         } catch (error) {
           this.log.error('Failed to migrate Enhanced Unicode PDF instructions:', error)
+        }
+      }
+    }
+  }
+
+  /** Route saved PDF prompts to the patched engine bundled with the Windows MSI. */
+  private async migrateBundledPdfEngineInstructions(): Promise<void> {
+    const replacement = "The Windows x64 Jan MSI bundles a patched Typsastra Enhanced Unicode engine (Typst 0.15.1 plus Jan's cluster-preserving text shaping patch). Before PDF generation, call get_jan_pdf_engine_status. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the already bundled, license-verified engine into Jan's application data folder and does not download anything from the internet. PDFs use vector text and graphics with selectable/searchable logical Unicode text. Preserve Bengali and mixed Bengali-English Unicode exactly.";
+    const oldSentences = [
+      "If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine.",
+      "If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine."
+    ];
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (typeof assistant.instructions !== 'string') continue
+      let updated = assistant.instructions
+      for (const oldSentence of oldSentences) {
+        if (updated.includes(oldSentence)) updated = updated.replace(oldSentence, replacement)
+      }
+      if (updated !== assistant.instructions) {
+        assistant.instructions = updated
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+        try {
+          await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+        } catch (error) {
+          this.log.error('Failed to migrate bundled Bengali-safe PDF instructions:', error)
         }
       }
     }
