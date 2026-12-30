@@ -315,7 +315,6 @@ describe('migrations', () => {
   it('upgrades saved version-8 prompts to the rich Bengali PDF workflow', async () => {
     const defaults = await defaultAssistant()
     const legacyText = 'For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer.'
-    const updatedText = 'PDF supports Bengali and mixed Bengali-English through the desktop WebView complex-script text shaper and Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. Use Markdown pipe tables for academic tables; use fenced chart JSON blocks (types bar, line, pie) for charts; use fenced flow blocks with steps separated by -> for methodology flowcharts. Embed actual maps, figures, and illustrations as Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs. Do not invent spatial data or claim a map is real when no map image or geographic source is supplied.'
     seedAssistant('legacy-pdf', { id: 'legacy-pdf', instructions: defaults.instructions.replace('PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback.', legacyText) })
     files.set(VERSION_FILE, '8')
     await activated()
