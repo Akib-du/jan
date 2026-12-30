@@ -55,7 +55,7 @@ async function engineStatus(ctx: InternalExtensionContext): Promise<MCPToolCallR
 
 async function downloadEngine(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('download_gis_engine')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('download_gis_engine')
     return success(JSON.stringify(result, null, 2))
   } catch (error) {
     ctx.log.error('[Jan GIS Engine] installation failed:', error)
