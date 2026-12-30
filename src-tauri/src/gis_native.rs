@@ -467,8 +467,6 @@ fn raster_map_svg(
     north_up: bool,
     source_name: &str,
 ) -> String {
-    const SVG_WIDTH: f64 = 1600.0;
-    const SVG_HEIGHT: f64 = 1160.0;
     const MAP_X: f64 = 64.0;
     const MAP_Y: f64 = 142.0;
     const MAP_AREA_WIDTH: f64 = 1472.0;
@@ -491,7 +489,7 @@ fn raster_map_svg(
 
     let north_arrow = if north_up {
         format!(
-            r#"<g transform="translate({:.1},{:.1})"><circle r="30" fill="#fff" fill-opacity=".92" stroke="#475569" stroke-width="1.5"/><path d="M 0,-22 L 13,11 L 0,4 L -13,11 Z" fill="#1f2937"/><path d="M 0,-22 L 0,4 L -13,11 Z" fill="#f8fafc"/><text x="0" y="-37" text-anchor="middle" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#111827">N</text></g>"#,
+            r##"<g transform="translate({:.1},{:.1})"><circle r="30" fill="#fff" fill-opacity=".92" stroke="#475569" stroke-width="1.5"/><path d="M 0,-22 L 13,11 L 0,4 L -13,11 Z" fill="#1f2937"/><path d="M 0,-22 L 0,4 L -13,11 Z" fill="#f8fafc"/><text x="0" y="-37" text-anchor="middle" font-family="Arial,sans-serif" font-size="19" font-weight="700" fill="#111827">N</text></g>"##,
             image_x + image_width - 55.0,
             image_y + 58.0
         )
@@ -508,7 +506,7 @@ fn raster_map_svg(
                 format!("{} m", short_number(scale_metres))
             };
             format!(
-                r#"<g transform="translate({:.1},{:.1})"><rect x="-16" y="-39" width="{:.1}" height="70" rx="6" fill="#fff" fill-opacity=".88"/><rect x="0" y="0" width="{:.1}" height="12" fill="#111827"/><rect x="{:.1}" y="0" width="{:.1}" height="12" fill="#fff" stroke="#111827" stroke-width="1"/><text x="{:.1}" y="-9" font-family="Arial,sans-serif" font-size="18" fill="#111827">{}</text><text x="0" y="30" font-family="Arial,sans-serif" font-size="13" fill="#334155">Scale at raster centre</text></g>"#,
+                r##"<g transform="translate({:.1},{:.1})"><rect x="-16" y="-39" width="{:.1}" height="70" rx="6" fill="#fff" fill-opacity=".88"/><rect x="0" y="0" width="{:.1}" height="12" fill="#111827"/><rect x="{:.1}" y="0" width="{:.1}" height="12" fill="#fff" stroke="#111827" stroke-width="1"/><text x="{:.1}" y="-9" font-family="Arial,sans-serif" font-size="18" fill="#111827">{}</text><text x="0" y="30" font-family="Arial,sans-serif" font-size="13" fill="#334155">Scale at raster centre</text></g>"##,
                 image_x + 34.0,
                 image_y + image_height - 42.0,
                 bar_width + 32.0,
