@@ -164,16 +164,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $url = 'https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip'
+          $url = 'https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.2.0/typsastra-enhanced-unicode-v0.2.0-x86_64-pc-windows-msvc.zip'
           $zip = Join-Path $env:RUNNER_TEMP 'typst-test.zip'
           $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
           Invoke-WebRequest -Uri $url -OutFile $zip
           $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expected = '19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736'
-          if ($actual -ne $expected) { throw "Typst SHA-256 mismatch: $actual" }
+          $expected = '32b51356c8655925b6780c508afa00688dbf6d7203d6551150b5d70f084c909b'
+          if ($actual -ne $expected) { throw "Typsastra Enhanced Unicode SHA-256 mismatch: $actual" }
           Expand-Archive -Path $zip -DestinationPath $root -Force
           $typst = Get-ChildItem -Path $root -Filter 'typst.exe' -Recurse | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $typst) { throw 'typst.exe was not found in the official release archive' }
+          if (-not $typst) { throw 'typst.exe was not found in the Typsastra release archive' }
+          if (-not (Get-ChildItem -Path $root -Filter 'LICENSE' -Recurse | Select-Object -First 1)) { throw 'The bundled Apache-2.0 LICENSE was not found' }
+          if (-not (Get-ChildItem -Path $root -Filter 'ENGINE_RELEASE.json' -Recurse | Select-Object -First 1)) { throw 'The pinned engine source metadata was not found' }
           $source = Join-Path $root 'vector-test.typ'
           $svg = Join-Path $root 'chart.svg'
           @'
@@ -203,12 +205,17 @@ jobs:
           import sys
           reader = PdfReader(sys.argv[1])
           text = "\n".join(page.extract_text() or "" for page in reader.pages)
-          assert "Selectable vector text" in text, repr(text)
-          assert "বাংলা" in text, repr(text)
-          assert "যুক্তাক্ষর" in text, repr(text)
+          expected = [
+              "Selectable vector text",
+              "বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা:",
+              "ক্ষ", "জ্ঞ", "শ্র", "প্র", "ক্র", "ত্র",
+          ]
+          for value in expected:
+              assert value in text, f"Missing exact extracted sequence {value!r}: {text!r}"
+          assert not any(ord(ch) < 32 and ch not in "\\n\\r\\t" for ch in text), repr(text)
           assert len(reader.pages) >= 1
           assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
-          print("PASS: vector PDF, selectable text, Bengali extraction, and no raster page images")
+          print("PASS: vector PDF, selectable text, exact Bengali clusters, no control-character corruption, and no raster page images")
           '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
           python (Join-Path $root 'verify_pdf.py') $pdf
           if ($LASTEXITCODE -ne 0) { throw 'Vector PDF extraction test failed' }
