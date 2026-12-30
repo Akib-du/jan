@@ -176,7 +176,24 @@ function xlsx(_title: string, content: string): string {
 }
 
 function pptx(title: string, content: string): string {
-  const sections = content.split(/\n\s*---\s*\n/)
+  const sourceSections = content.split(/\n\s*---\s*\n/)
+  // PowerPoint slides have a finite text area. Split long sections into
+  // continuation slides instead of silently dropping everything after line 9.
+  const sections = sourceSections.flatMap(section => {
+    const lines = section.split('\n').map(line => line.trim()).filter(Boolean)
+    if (!lines.length) return []
+    const headingLine = lines.find(line => /^#{1,3}\s+/.test(line))
+    const heading = cleanInlineMarkup((headingLine || lines[0]).replace(/^#{1,3}\s*/, ''))
+    const bodyLines = headingLine ? lines.filter(line => line !== headingLine) : lines.slice(1)
+    const chunks: string[][] = []
+    for (let offset = 0; offset < bodyLines.length; offset += 9) {
+      chunks.push(bodyLines.slice(offset, offset + 9))
+    }
+    if (!chunks.length) chunks.push([])
+    return chunks.map((chunk, index) =>
+      '# ' + heading + (index > 0 ? ' (continued)' : '') + '\n' + chunk.join('\n')
+    )
+  })
   const files: ZipFile[] = []
   const slideIds = sections.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`).join('')
   const slideRels = sections.map((_, i) => `<Relationship Id="rId${i + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i + 1}.xml"/>`).join('')
@@ -205,8 +222,7 @@ function pptx(title: string, content: string): string {
     })
     const shape = (id: number, name: string, y: number, h: number, text: string, size: number, color: string, bold: boolean) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xml(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="650000" y="${y}"/><a:ext cx="10900000" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="square" anchor="t" lIns="0" rIns="0" tIns="0" bIns="0"/><a:lstStyle/><a:p><a:pPr algn="l" marL="0" indent="0"/><a:r><a:rPr lang="en-US" sz="${size}" b="${bold ? 1 : 0}"><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="Aptos"/><a:ea typeface="Nirmala UI"/><a:cs typeface="Nirmala UI"/></a:rPr><a:t xml:space="preserve">${xml(text)}</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`
     const titleShape = shape(2, 'Slide title', 360000, 820000, index === 0 ? title : heading, 3000, '17324D', true)
-    const visibleBody = body.slice(0, 9)
-    const bodyShapes = visibleBody.map((item, i) => {
+    const bodyShapes = body.map((item, i) => {
       const isHeading = item.kind === 'heading'
       const y = 1500000 + i * 510000
       return shape(i + 3, isHeading ? 'Section heading ' + i : 'Content ' + i, y, 430000, item.text, isHeading ? 1900 : 1650, isHeading ? '0F7778' : '344454', isHeading)
