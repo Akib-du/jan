@@ -126,9 +126,9 @@ function GISWorkspace() {
     if (type === 'Point') { const p = project(c as Position); return <circle key={key} cx={p.x} cy={p.y} r={5} fill={symbol} stroke="#fff" strokeWidth={1.5} onClick={() => setSelected(feature)} /> }
     if (type === 'MultiPoint') return (c as Position[]).map((p, i) => { const q = project(p); return <circle key={key + i} cx={q.x} cy={q.y} r={4} fill={symbol} stroke="#fff" onClick={() => setSelected(feature)} /> })
     if (type === 'LineString') return <path key={key} d={linePath(c as Position[])} fill="none" stroke={symbol} strokeWidth={2.2} strokeLinejoin="round" onClick={() => setSelected(feature)} />
-    if (type === 'MultiLineString') return (c as Position[][]).map((line, i) => <path key={key + i} d={linePath(line)} fill="none" stroke={layer.color} strokeWidth={2.2} onClick={() => setSelected(feature)} />)
-    if (type === 'Polygon') return <path key={key} d={(c as Position[][]).map((ring) => linePath(ring, true)).join(' ')} fill={symbol} fillOpacity={layer.opacity / 100} stroke={layer.color} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />
-    if (type === 'MultiPolygon') return (c as Position[][][]).map((poly, i) => <path key={key + i} d={poly.map((ring) => linePath(ring, true)).join(' ')} fill={layer.color} fillOpacity={layer.opacity / 100} stroke={layer.color} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />)
+    if (type === 'MultiLineString') return (c as Position[][]).map((line, i) => <path key={key + i} d={linePath(line)} fill="none" stroke={symbol} strokeWidth={2.2} onClick={() => setSelected(feature)} />)
+    if (type === 'Polygon') return <path key={key} d={(c as Position[][]).map((ring) => linePath(ring, true)).join(' ')} fill={symbol} fillOpacity={layer.opacity / 100} stroke={symbol} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />
+    if (type === 'MultiPolygon') return (c as Position[][][]).map((poly, i) => <path key={key + i} d={poly.map((ring) => linePath(ring, true)).join(' ')} fill={symbol} fillOpacity={layer.opacity / 100} stroke={symbol} strokeWidth={1.5} fillRule="evenodd" onClick={() => setSelected(feature)} />)
     if (type === 'GeometryCollection') return geometry.geometries?.map((g: any, i: number) => renderGeometry(g, layer, feature, key + i))
     return null
   }
@@ -199,6 +199,8 @@ function GISWorkspace() {
           </div>
           {active && <div className="space-y-3 border-t p-3">
             <p className="text-xs font-semibold">Layer appearance</p>
+            <label className="block text-xs">Renderer<select value={active.renderer ?? 'single'} onChange={(e) => updateActive({ renderer: e.target.value as Layer['renderer'] })} className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-xs"><option value="single">Single symbol</option><option value="categorized">Categorized · unique values</option></select></label>
+            <label className="block text-xs">Category field<select value={active.field ?? ''} onChange={(e) => updateActive({ field: e.target.value })} className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-xs">{Object.keys(active.features[0]?.properties ?? {}).map((field) => <option key={field} value={field}>{field}</option>)}</select></label>
             <label className="flex items-center justify-between text-xs">Symbol color<input aria-label="Layer color" type="color" value={active.color} onChange={(e) => updateActive({ color: e.target.value })} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" /></label>
             <label className="block text-xs">Opacity <span className="float-right tabular-nums">{active.opacity}%</span><input aria-label="Layer opacity" type="range" min="5" max="100" value={active.opacity} onChange={(e) => updateActive({ opacity: Number(e.target.value) })} className="mt-1 w-full" /></label>
           </div>}
@@ -233,7 +235,7 @@ function GISWorkspace() {
         <aside className="hidden w-64 shrink-0 flex-col border-l bg-muted/20 xl:flex">
           <div className="border-b px-3 py-3"><h2 className="text-xs font-semibold">Map layout</h2><p className="mt-1 text-[10px] text-muted-foreground">Set a title for your map export.</p><input value={layoutTitle} onChange={(e) => setLayoutTitle(e.target.value)} className="mt-2 h-8 w-full rounded-md border bg-background px-2 text-xs" /></div>
           <div className="space-y-3 p-3"><p className="text-xs font-semibold">Selected feature</p>{selected ? <div className="space-y-2 text-xs">{Object.entries(selected.properties ?? {}).map(([key, value]) => <div key={key} className="border-b pb-1"><span className="block text-[10px] text-muted-foreground">{key}</span><span className="break-words">{String(value ?? '')}</span></div>)}</div> : <p className="text-xs text-muted-foreground">Select a map feature or attribute row to inspect its properties.</p>}</div>
-          <div className="mt-auto border-t p-3"><p className="text-[10px] leading-relaxed text-muted-foreground">Current build supports vector viewing, basic layer styling, attribute inspection, project save/open and SVG map export. Advanced geoprocessing and raster formats require the separate GIS engine integration.</p></div>
+          <div className="mt-auto border-t p-3"><p className="text-[10px] leading-relaxed text-muted-foreground">Current build supports vector viewing, single-symbol and categorized styling, attribute inspection, project save/open and SVG map export. Advanced geoprocessing and raster formats require the separate GIS engine integration.</p></div>
         </aside>
       </div>
     </div>
