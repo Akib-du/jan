@@ -31,6 +31,8 @@ required-features = ["desktop"]
 # member would then fail to resolve its `package = "Jan"` dependency.
 
 [features]
+# Android CI must pass --no-default-features and enable only the mobile feature.
+# The default feature set is intentionally desktop-oriented.
 default = [
     "tauri/wry",
     "tauri/common-controls-v6",
