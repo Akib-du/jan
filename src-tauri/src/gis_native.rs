@@ -77,7 +77,7 @@ pub async fn install_gis_native_engine<R: Runtime>(app_handle: AppHandle<R>) -> 
     #[cfg(not(windows))]
     {
         let _ = app_handle;
-        return Err("The managed OSGeo4W installer currently supports Windows x64.".into());
+        Err("The managed OSGeo4W installer currently supports Windows x64.".into())
     }
     #[cfg(windows)]
     {
