@@ -9,6 +9,7 @@ import { renderAcademicPdf } from './pdf_renderer'
 
 type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string }
 type ZipFile = { name: string; data: Uint8Array }
+type JsonObject = Record<string, unknown>
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
