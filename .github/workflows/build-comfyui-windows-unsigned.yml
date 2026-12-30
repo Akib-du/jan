@@ -1,4 +1,5 @@
 name: Build Jan with native image generation - Windows MSI
+# Build trigger: latest feature branch source
 
 on:
   push:
