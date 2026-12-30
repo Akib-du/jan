@@ -3,26 +3,18 @@
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
-#[cfg(windows)]
-use sha2::{Digest, Sha256};
-#[cfg(windows)]
-use std::io::Cursor;
 use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
 };
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use uuid::Uuid;
 
 const TYPST_VERSION: &str = "0.15.1";
-const ENHANCED_ENGINE_VERSION: &str = "0.4.1";
-#[cfg(windows)]
-const TYPST_URL: &str = "https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.4.1/typsastra-enhanced-unicode-v0.4.1-x86_64-pc-windows-msvc.zip";
-#[cfg(windows)]
-const TYPST_SHA256: &str = "7d3191d8d09a514e596762d785e9d68042dcbdb493104eee5aba85df0b2122c1";
-#[cfg(windows)]
-const MAX_ARCHIVE_BYTES: usize = 40 * 1024 * 1024;
+const ENHANCED_ENGINE_VERSION: &str = "0.4.1-jan.1";
+const TYPOGRAPHY_PATCH_VERSION: &str = "keep-clusters-in-one-text-item-v1";
+const TYPOGRAPHY_PATCH_REPOSITORY: &str = "Akib-du/jan";
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -38,8 +30,22 @@ fn engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
         .join("document-engine").join(format!("typsastra-enhanced-{ENHANCED_ENGINE_VERSION}"))
 }
 
+fn bundled_engine_root<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
+    app.path().resource_dir().ok().map(|path| path.join("typst-engine"))
+}
+
+fn active_engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+    let installed = engine_root(app);
+    if engine_package_ready(&installed) {
+        return installed;
+    }
+    bundled_engine_root(app)
+        .filter(|path| engine_package_ready(path))
+        .unwrap_or(installed)
+}
+
 fn executable<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
-    engine_root(app).join("typst.exe")
+    active_engine_root(app).join("typst.exe")
 }
 
 /// A partial extraction must never be reported as an installed engine.
@@ -65,22 +71,25 @@ fn engine_package_ready(root: &Path) -> bool {
         && field("typstCommit") == Some("e3a60d5aa897d718b465efc3de0031c7d74efb3b")
         && field("krillaRepository") == Some("Sovichea/krilla")
         && field("krillaCommit") == Some("bb0873416484587814b9ecb682e262056f8effe2")
+        && field("typstPatchRepository") == Some(TYPOGRAPHY_PATCH_REPOSITORY)
+        && field("typstPatch") == Some(TYPOGRAPHY_PATCH_VERSION)
         && field("license") == Some("Apache-2.0")
 }
 
 #[tauri::command]
 pub fn typst_engine_status<R: Runtime>(app_handle: AppHandle<R>) -> serde_json::Value {
-    let root = engine_root(&app_handle);
-    let exe = executable(&app_handle);
+    let root = active_engine_root(&app_handle);
+    let exe = root.join("typst.exe");
     json!({
         "engine": "Typsastra Enhanced Unicode",
         "engineVersion": ENHANCED_ENGINE_VERSION,
         "typstVersion": TYPST_VERSION,
         "license": "Apache-2.0",
-        "source": "Sovichea/typsastra enhanced-unicode-v0.4.1",
+        "source": "Sovichea/typst 0.15.1 + Jan complex-cluster PDF patch + Sovichea/krilla logical Unicode",
         "available": engine_package_ready(&root),
+        "bundled": bundled_engine_root(&app_handle).is_some_and(|path| engine_package_ready(&path)),
         "executable": exe.to_string_lossy(),
-        "purpose": "Vector PDF output with searchable/selectable logical Unicode text for complex scripts."
+        "purpose": "Vector PDF output with cluster-preserving searchable/selectable Unicode text for complex scripts."
     })
 }
 
@@ -93,80 +102,41 @@ pub async fn download_typst_engine<R: Runtime>(app_handle: AppHandle<R>) -> Resu
     }
     #[cfg(windows)]
     {
-        let response = reqwest::get(TYPST_URL).await
-            .map_err(|e| format!("Could not download the Typsastra Enhanced Unicode engine: {e}"))?;
-        if !response.status().is_success() {
-            return Err(format!("Typsastra engine download returned HTTP {}.", response.status()));
-        }
-        let bytes = response.bytes().await
-            .map_err(|e| format!("Could not read the Typsastra engine download: {e}"))?;
-        if bytes.is_empty() || bytes.len() > MAX_ARCHIVE_BYTES {
-            return Err("Typsastra engine archive is empty or exceeds the 40 MB safety limit.".into());
-        }
-        let mut hasher = Sha256::new();
-        hasher.update(&bytes);
-        let actual = hex::encode(hasher.finalize());
-        if actual != TYPST_SHA256 {
-            return Err(format!("Typsastra engine SHA-256 mismatch: expected {TYPST_SHA256}, got {actual}."));
-        }
+        let bundled = bundled_engine_root(&app_handle)
+            .filter(|path| engine_package_ready(path))
+            .ok_or_else(|| "The patched Jan PDF engine is missing from the application resources. Reinstall the MSI package.".to_string())?;
         let root = engine_root(&app_handle);
-        let bytes = bytes.to_vec();
+        let bundled_for_task = bundled.clone();
         let root_for_task = root.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
-                .map_err(|e| format!("Invalid Typsastra engine archive: {e}"))?;
-            let mut found_executable = false;
-            let mut found_license = false;
-            let mut found_metadata = false;
             fs::create_dir_all(&root_for_task)
                 .map_err(|e| format!("Could not create enhanced PDF engine directory: {e}"))?;
-            for index in 0..archive.len() {
-                let mut entry = archive.by_index(index)
-                    .map_err(|e| format!("Could not read Typsastra engine archive: {e}"))?;
-                let Some(relative) = entry.enclosed_name() else {
-                    return Err("Typsastra engine archive contains an unsafe path.".into());
-                };
-                let name = relative.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                let destination_name = match name {
-                    "typst.exe" => { found_executable = true; "typst.exe" }
-                    "LICENSE" => { found_license = true; "LICENSE" }
-                    "ENGINE_RELEASE.json" => { found_metadata = true; "ENGINE_RELEASE.json" }
-                    _ => continue,
-                };
-                if entry.size() > 64 * 1024 * 1024 {
-                    return Err(format!("Typsastra archive entry '{destination_name}' exceeds the safety limit."));
-                }
-                let mut file = fs::File::create(root_for_task.join(destination_name))
-                    .map_err(|e| format!("Could not write Typsastra file '{destination_name}': {e}"))?;
-                std::io::copy(&mut entry, &mut file)
-                    .map_err(|e| format!("Could not extract Typsastra file '{destination_name}': {e}"))?;
-            }
-            if !found_executable || !found_license || !found_metadata {
-                return Err(format!(
-                    "Typsastra archive is incomplete (typst.exe: {found_executable}, LICENSE: {found_license}, ENGINE_RELEASE.json: {found_metadata})."
-                ));
+            for name in ["typst.exe", "LICENSE", "ENGINE_RELEASE.json"] {
+                fs::copy(bundled_for_task.join(name), root_for_task.join(name))
+                    .map_err(|e| format!("Could not install bundled PDF engine file '{name}': {e}"))?;
             }
             let version = Command::new(root_for_task.join("typst.exe")).arg("--version").output()
-                .map_err(|e| format!("Enhanced Typst was extracted but could not start: {e}"))?;
+                .map_err(|e| format!("Enhanced Typst was installed but could not start: {e}"))?;
             if !version.status.success() || !String::from_utf8_lossy(&version.stdout).contains(TYPST_VERSION) {
-                return Err("The downloaded enhanced Typst executable failed its version check.".into());
+                return Err("The bundled enhanced Typst executable failed its version check.".into());
             }
             Ok::<(), String>(())
         }).await.map_err(|e| format!("Typsastra installation task failed: {e}"))??;
 
-        if !engine_package_ready(&engine_root(&app_handle)) {
-            return Err("The extracted Typsastra package failed its license and pinned source-manifest verification.".into());
+        if !engine_package_ready(&root) {
+            return Err("The installed Jan PDF engine failed its license, patch, or source-manifest verification.".into());
         }
 
         Ok(json!({
-            "engine": "Typsastra Enhanced Unicode",
+            "engine": "Jan Typsastra Enhanced Unicode",
             "engineVersion": ENHANCED_ENGINE_VERSION,
             "typstVersion": TYPST_VERSION,
             "license": "Apache-2.0",
-            "source": "Sovichea/typsastra enhanced-unicode-v0.4.1",
+            "source": "Sovichea/typst 0.15.1 + Jan complex-cluster PDF patch + Sovichea/krilla logical Unicode",
             "available": true,
+            "bundled": true,
             "executable": executable(&app_handle).to_string_lossy(),
-            "message": "Typsastra Enhanced Unicode engine downloaded, SHA-256 verified, license and source metadata preserved, and Typst CLI version checked."
+            "message": "The bundled patched PDF engine was installed and verified. It preserves shaped clusters as one logical PDF text item."
         }))
     }
 }
@@ -190,8 +160,8 @@ pub async fn render_typst_pdf<R: Runtime>(
     if images.len() > 64 {
         return Err("A maximum of 64 embedded document images is allowed.".into());
     }
-    let root = engine_root(&app_handle);
-    let exe = executable(&app_handle);
+    let root = active_engine_root(&app_handle);
+    let exe = root.join("typst.exe");
     if !engine_package_ready(&root) {
         return Err("The Typsastra Enhanced Unicode PDF engine is missing or incomplete. Check get_jan_pdf_engine_status and ask the user before calling download_jan_pdf_engine.".into());
     }
@@ -267,6 +237,8 @@ mod tests {
                 "typstCommit": "e3a60d5aa897d718b465efc3de0031c7d74efb3b",
                 "krillaRepository": "Sovichea/krilla",
                 "krillaCommit": "bb0873416484587814b9ecb682e262056f8effe2",
+                "typstPatchRepository": TYPOGRAPHY_PATCH_REPOSITORY,
+                "typstPatch": TYPOGRAPHY_PATCH_VERSION,
                 "license": "Apache-2.0"
             }))
             .expect("serialize source manifest"),
