@@ -262,8 +262,9 @@ fn run_blocking<R: Runtime>(
         }
     }
     for path in resolved_outputs {
-        if path.exists() && !generated.iter().any(|p| p == &path.to_string_lossy()) {
-            generated.push(path.to_string_lossy().into_owned());
+        let path_string = path.to_string_lossy().into_owned();
+        if path.exists() && !generated.iter().any(|existing| existing == &path_string) {
+            generated.push(path_string);
         }
     }
     Ok(json!({
