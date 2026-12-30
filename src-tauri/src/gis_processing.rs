@@ -144,7 +144,7 @@ pub async fn download_gis_engine<R: Runtime>(app_handle: AppHandle<R>) -> Result
     #[cfg(not(windows))]
     {
         let _ = app_handle;
-        return Err("The Jan-managed WhiteboxTools installer currently supports Windows x64 only.".into());
+        Err("The Jan-managed WhiteboxTools installer currently supports Windows x64 only.".into())
     }
 
     #[cfg(windows)]
