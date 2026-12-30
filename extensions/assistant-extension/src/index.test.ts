@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -328,7 +328,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -340,7 +340,7 @@ describe('migrations', () => {
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_native_tool')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('adds document length and completeness rules to version-11 stock prompts', async () => {
@@ -350,7 +350,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
     expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('upgrades saved version-12 GIS prompts to the managed GDAL/OGR/PROJ engine', async () => {
@@ -371,22 +371,23 @@ describe('migrations', () => {
     expect(migrated).toContain('run_jan_gis_native_tool')
     expect(migrated).toContain('GDAL/OGR, PROJ, GEOS')
     expect(migrated).not.toContain('approximately 15 MB')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
-  it('upgrades saved version-13 PDF prompts to vector Typst generation', async () => {
+  it('upgrades saved version-13 PDF prompts to the Enhanced Unicode engine', async () => {
     const defaults = await defaultAssistant()
-    const vectorText = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    const enhancedPrompt = 'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
     const oldText = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
-    seedAssistant('legacy-vector-pdf', { id: 'legacy-vector-pdf', instructions: defaults.instructions.replace(vectorText, oldText) })
+    seedAssistant('legacy-vector-pdf', { id: 'legacy-vector-pdf', instructions: defaults.instructions.replace(enhancedPrompt, oldText) })
     files.set(VERSION_FILE, '13')
     await activated()
     const migrated = readAssistant('legacy-vector-pdf').instructions
-    expect(migrated).toContain('get_jan_pdf_engine_status')
+    expect(migrated).toContain('Typsastra Enhanced Unicode')
     expect(migrated).toContain('download_jan_pdf_engine')
-    expect(migrated).toContain('selectable/searchable text')
+    expect(migrated).toContain('selectable/searchable logical Unicode text')
+    expect(migrated).toContain('not an official Typst binary')
     expect(migrated).not.toContain('desktop WebView complex-script shaping')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('adds target word-count validation to version-14 document prompts', async () => {
@@ -401,12 +402,26 @@ describe('migrations', () => {
     const migrated = readAssistant('legacy-word-count').instructions
     expect(migrated).toContain('pass target_word_count')
     expect(migrated).toContain('excluding headings and references')
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
+  })
+
+  it('upgrades saved version-15 PDF prompts to the Enhanced Unicode engine', async () => {
+    const defaults = await defaultAssistant()
+    const enhancedPrompt = 'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
+    const legacy = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    seedAssistant('legacy-enhanced-pdf', { id: 'legacy-enhanced-pdf', instructions: defaults.instructions.replace(enhancedPrompt, legacy) })
+    files.set(VERSION_FILE, '15')
+    await activated()
+    const migrated = readAssistant('legacy-enhanced-pdf').instructions
+    expect(migrated).toContain('Typsastra Enhanced Unicode')
+    expect(migrated).toContain('Apache-2.0 licensed experimental third-party build')
+    expect(migrated).not.toContain('optional official runtime')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '15')
+    files.set(VERSION_FILE, '16')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -421,6 +436,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('15')
+    expect(files.get(VERSION_FILE)).toBe('16')
   })
 })
