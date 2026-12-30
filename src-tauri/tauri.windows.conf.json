@@ -42,7 +42,8 @@
       "resources/LICENSE",
       "resources/bin/jan-llama-worker.exe",
       "resources/image-engine/**/*",
-      "resources/bin/*.dll"
+      "resources/bin/*.dll",
+      "resources/typst-engine/**/*"
     ],
     "externalBin": [
       "resources/bin/bun",
