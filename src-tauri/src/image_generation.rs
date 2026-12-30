@@ -14,13 +14,15 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use sha2::{Digest, Sha256};
 
 use crate::core::app::commands::get_jan_data_folder_path;
 
 const SD15_FP16_ID: &str = "sd15-fp16";
 const SD15_FP16_FILENAME: &str = "v1-5-pruned-emaonly-fp16.safetensors";
 const SD15_FP16_URL: &str = "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/resolve/main/v1-5-pruned-emaonly-fp16.safetensors";
+const SD15_FP16_SHA256: &str = "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916";
 const FLUX_SCHNELL_ID: &str = "flux1-schnell-q2_k";
 const FLUX_DEV_ID: &str = "flux1-dev-q2_k";
 const FLUX_DEV_DIFFUSION: &str = "flux1-dev-Q2_K.gguf";
@@ -64,6 +66,20 @@ fn image_models_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
 
 fn generated_images_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     get_jan_data_folder_path(app.clone()).join("generated-images")
+}
+
+async fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = tokio::fs::File::open(path).await
+        .map_err(|e| format!("Could not open model for SHA256 verification: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 8 * 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer).await
+            .map_err(|e| format!("Could not read model during SHA256 verification: {e}"))?;
+        if read == 0 { break; }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 fn image_engine_executable<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
@@ -341,7 +357,11 @@ pub async fn download_image_model<R: Runtime>(
     let destination = directory.join(SD15_FP16_FILENAME);
     if let Ok(metadata) = tokio::fs::metadata(&destination).await {
         if metadata.is_file() && metadata.len() > 100_000_000 {
-            return catalog_model(&app_handle);
+            let actual_hash = sha256_file(&destination).await?;
+            if actual_hash.eq_ignore_ascii_case(SD15_FP16_SHA256) {
+                return catalog_model(&app_handle);
+            }
+            let _ = tokio::fs::remove_file(&destination).await;
         }
     }
 
@@ -427,9 +447,15 @@ pub async fn download_image_model<R: Runtime>(
         ));
     }
 
+    let actual_hash = sha256_file(&partial).await?;
+    if !actual_hash.eq_ignore_ascii_case(SD15_FP16_SHA256) {
+        let _ = tokio::fs::remove_file(&partial).await;
+        return Err(format!("Stable Diffusion 1.5 checkpoint SHA256 mismatch. Expected {SD15_FP16_SHA256}, received {actual_hash}. The file was rejected; retry the download."));
+    }
+
     tokio::fs::rename(&partial, &destination)
         .await
-        .map_err(|e| format!("Could not install the downloaded model: {e}"))?;
+        .map_err(|e| format!("Could not install the verified model: {e}"))?;
 
     let _ = app_handle.emit(
         "image-model-download-progress",
@@ -476,6 +502,10 @@ pub async fn generate_image<R: Runtime>(
     let selected_filename = match model_file {
         Some(value) if !value.trim().is_empty() => value.trim().to_owned(),
         _ => {
+            let preferred_sd15 = models_directory.join(SD15_FP16_FILENAME);
+            if preferred_sd15.is_file() {
+                SD15_FP16_FILENAME.to_owned()
+            } else {
             let mut installed = fs::read_dir(&models_directory)
                 .map_err(|e| format!("Could not read image-model directory: {e}"))?
                 .filter_map(Result::ok)
@@ -488,6 +518,7 @@ pub async fn generate_image<R: Runtime>(
             installed.into_iter().next().ok_or_else(|| {
                 "No image-generation model is installed. Ask Jan to download the recommended Stable Diffusion 1.5 model first.".to_string()
             })?
+            }
         }
     };
 
@@ -617,12 +648,15 @@ pub async fn generate_image<R: Runtime>(
             .output()
             .map_err(|e| format!("Could not start Jan's image engine: {e}"))?;
         if !output.status.success() {
+            let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
-            let detail = stderr.trim();
+            let combined = format!("{}\n{}", stdout.trim(), stderr.trim());
+            let detail = combined.trim();
+            let detail = detail.chars().rev().take(8_000).collect::<String>().chars().rev().collect::<String>();
             return Err(if detail.is_empty() {
-                format!("Image generation failed with exit code {}.", output.status)
+                format!("Image generation failed (exit status {}). Engine: {}. Model: {}. Check that the bundled stable-diffusion.cpp engine supports this checkpoint.", output.status, executable.display(), model_path.display())
             } else {
-                format!("Image generation failed: {}", detail.chars().rev().take(3_000).collect::<String>().chars().rev().collect::<String>())
+                format!("Image generation failed (exit status {}).\nEngine: {}\nModel: {}\nEngine output:\n{}", output.status, executable.display(), model_path.display(), detail)
             });
         }
         if !generated_path.is_file() {
