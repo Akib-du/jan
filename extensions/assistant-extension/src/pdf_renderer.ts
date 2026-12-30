@@ -140,21 +140,21 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number): s
   return lines.length ? lines : ['']
 }
 function drawParagraph(page: Page, pages: Page[], title: string, text: string, kind: 'body' | 'bullet' = 'body'): Page {
-  const { ctx } = page
-  ctx.font = '10px ' + FONT
   const indent = kind === 'bullet' ? 14 : 0
-  const lines = wrapText(ctx, text, BODY_WIDTH - indent - 4)
-  const height = lines.length * 15 + 7
-  const target = ensureSpace(page, pages, title, height)
-  if (target !== page) page = target
-  if (kind === 'bullet') {
-    page.ctx.fillStyle = TEAL
-    page.ctx.beginPath(); page.ctx.arc(MARGIN + 3, page.y + 4, 2, 0, Math.PI * 2); page.ctx.fill()
-  }
   page.ctx.font = '10px ' + FONT
-  page.ctx.fillStyle = TEXT
-  lines.forEach((line, index) => page.ctx.fillText(line, MARGIN + indent, page.y + 10 + index * 15))
-  page.y += height
+  const lines = wrapText(page.ctx, text, BODY_WIDTH - indent - 4)
+  lines.forEach((line, index) => {
+    if (page.y + 18 > 770) page = newPage(pages, title)
+    if (kind === 'bullet' && index === 0) {
+      page.ctx.fillStyle = TEAL
+      page.ctx.beginPath(); page.ctx.arc(MARGIN + 3, page.y + 4, 2, 0, Math.PI * 2); page.ctx.fill()
+    }
+    page.ctx.font = '10px ' + FONT
+    page.ctx.fillStyle = TEXT
+    page.ctx.fillText(line, MARGIN + indent, page.y + 10)
+    page.y += 15
+  })
+  page.y += 7
   return page
 }
 function drawHeading(page: Page, pages: Page[], title: string, text: string, level: number): Page {
