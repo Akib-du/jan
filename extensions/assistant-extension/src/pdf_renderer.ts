@@ -94,7 +94,7 @@ function parseBlocks(content: string): Block[] {
   return blocks
 }
 
-type TypstAsset = { name: string; dataBase64: string }
+export type TypstAsset = { name: string; dataBase64: string }
 function typstEscape(value: string): string {
   const special = new Set(['\\', '#', '*', '_', String.fromCharCode(96), '[', ']', '{', '}', '$', '<', '>'])
   return [...value].map(char => special.has(char) ? '\\' + char : char).join('')
@@ -177,7 +177,7 @@ function flowSvg(labels: string[]): string {
   })
   return '<svg xmlns="http://www.w3.org/2000/svg" width="820" height="' + height + '" viewBox="0 0 820 ' + height + '"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
 }
-function buildTypstDocument(title: string, content: string): { source: string; images: TypstAsset[] } {
+export function buildTypstDocument(title: string, content: string): { source: string; images: TypstAsset[] } {
   const images: TypstAsset[] = []
   let assetIndex = 0
   const addAsset = (prefix: string, mime: string, dataBase64: string): string => {
