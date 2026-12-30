@@ -160,25 +160,56 @@ jobs:
         shell: bash
         run: yarn vitest run --project @janhq/web-app web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts
 
+      - name: Build patched Typsastra PDF engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineSource = Join-Path $env:RUNNER_TEMP 'jan-typst-engine'
+          git clone --filter=blob:none --no-checkout https://github.com/Sovichea/typst.git $engineSource
+          git -C $engineSource checkout --detach e3a60d5aa897d718b465efc3de0031c7d74efb3b
+          git -C $engineSource apply "$env:GITHUB_WORKSPACE\tools\typst\keep-clusters-in-one-text-item.patch"
+          Push-Location $engineSource
+          cargo build --locked --release --package typst-cli
+          if ($LASTEXITCODE -ne 0) { throw 'Patched Typsastra Typst CLI build failed' }
+          Pop-Location
+          $typst = Join-Path $engineSource 'target\release\typst.exe'
+          if (-not (Test-Path $typst)) { throw 'Patched typst.exe was not produced' }
+          $version = (& $typst --version | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.15\.1') { throw "Unexpected patched Typst version: $version" }
+          $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
+          New-Item -ItemType Directory -Force -Path $resource | Out-Null
+          Copy-Item $typst (Join-Path $resource 'typst.exe') -Force
+          Copy-Item (Join-Path $engineSource 'LICENSE') (Join-Path $resource 'LICENSE') -Force
+          $metadata = [ordered]@{
+            schemaVersion = 1
+            name = 'Typsastra Enhanced Unicode Engine'
+            version = '0.4.1-jan.1'
+            typstVersion = '0.15.1'
+            target = 'x86_64-pc-windows-msvc'
+            executable = 'typst.exe'
+            typstRepository = 'Sovichea/typst'
+            typstCommit = 'e3a60d5aa897d718b465efc3de0031c7d74efb3b'
+            krillaRepository = 'Sovichea/krilla'
+            krillaCommit = 'bb0873416484587814b9ecb682e262056f8effe2'
+            typstPatchRepository = 'Akib-du/jan'
+            typstPatch = 'keep-clusters-in-one-text-item-v1'
+            license = 'Apache-2.0'
+          }
+          $metadata | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $resource 'ENGINE_RELEASE.json') -Encoding utf8
+          Write-Host "Staged patched engine: $(& $typst --version)"
+
       - name: Test Typst vector PDF and Bengali text extraction
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $url = 'https://github.com/Sovichea/typsastra/releases/download/enhanced-unicode-v0.4.1/typsastra-enhanced-unicode-v0.4.1-x86_64-pc-windows-msvc.zip'
-          $zip = Join-Path $env:RUNNER_TEMP 'typst-test.zip'
           $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
-          Invoke-WebRequest -Uri $url -OutFile $zip
-          $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          $expected = '7d3191d8d09a514e596762d785e9d68042dcbdb493104eee5aba85df0b2122c1'
-          if ($actual -ne $expected) { throw "Typsastra Enhanced Unicode SHA-256 mismatch: $actual" }
-          Expand-Archive -Path $zip -DestinationPath $root -Force
-          $typst = Get-ChildItem -Path $root -Filter 'typst.exe' -Recurse | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $typst) { throw 'typst.exe was not found in the Typsastra release archive' }
-          if (-not (Get-ChildItem -Path $root -Filter 'LICENSE' -Recurse | Select-Object -First 1)) { throw 'The bundled Apache-2.0 LICENSE was not found' }
-          $metadataFile = Get-ChildItem -Path $root -Filter 'ENGINE_RELEASE.json' -Recurse | Select-Object -First 1
-          if (-not $metadataFile) { throw 'The pinned engine source metadata was not found' }
-          $metadata = Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json
-          if ($metadata.schemaVersion -ne 1 -or $metadata.name -ne 'Typsastra Enhanced Unicode Engine' -or $metadata.version -ne '0.4.1' -or $metadata.typstVersion -ne '0.15.1' -or $metadata.target -ne 'x86_64-pc-windows-msvc' -or $metadata.executable -ne 'typst.exe' -or $metadata.typstCommit -ne 'e3a60d5aa897d718b465efc3de0031c7d74efb3b' -or $metadata.krillaCommit -ne 'bb0873416484587814b9ecb682e262056f8effe2' -or $metadata.license -ne 'Apache-2.0') { throw 'Typsastra metadata did not match the pinned v0.4.1 Windows release' }
+          $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
+          $typst = Join-Path $resource 'typst.exe'
+          if (-not (Test-Path $typst)) { throw 'The bundled patched Typst CLI is missing' }
+          if (-not (Test-Path (Join-Path $resource 'LICENSE'))) { throw 'The bundled Apache-2.0 LICENSE was not found' }
+          $metadata = Get-Content -Raw (Join-Path $resource 'ENGINE_RELEASE.json') | ConvertFrom-Json
+          if ($metadata.version -ne '0.4.1-jan.1' -or $metadata.typstPatch -ne 'keep-clusters-in-one-text-item-v1') { throw 'Patched PDF engine manifest does not identify the Bengali cluster fix' }
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
           $source = Join-Path $root 'vector-test.typ'
           $svg = Join-Path $root 'chart.svg'
           @'
@@ -192,16 +223,17 @@ jobs:
           '@ | Set-Content -Path $svg -Encoding utf8
           @'
           #set page(paper: "a4", margin: 20mm)
-          #set text(font: ("Nirmala UI", "Noto Sans Bengali", "Arial"), size: 11pt, lang: "bn", region: "BD")
+          #set text(font: "Nirmala UI", size: 11pt, lang: "bn", region: "BD")
           = Vector PDF verification
           This sentence must remain selectable: Selectable vector text.
           #strong[বাংলা] অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র, প্র, ক্র, ত্র।
+          শিক্ষার্থীর নাম
           #table(columns: 2, [Parameter], [Value], [CRS], [EPSG:32646])
           #image("chart.svg", width: 100%)
           '@ | Set-Content -Path $source -Encoding utf8
           $pdf = Join-Path $root 'vector-test.pdf'
           & $typst compile --root $root --font-path 'C:\Windows\Fonts' $source $pdf
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Typst vector PDF compilation failed' }
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Patched Typst vector PDF compilation failed' }
           python -m pip install --quiet pypdf pypdfium2
           @'
           from pypdf import PdfReader
@@ -213,8 +245,8 @@ jobs:
           assert len(reader.pages) >= 1
           assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
 
-          # pypdf does not apply PDF /ActualText replacements. Validate the
-          # searchable text with PDFium, used by Chromium-based PDF viewers.
+          # PDFium follows /ActualText, as Chromium and Edge do. pypdf is kept
+          # as a diagnostic because it reads the font ToUnicode map only.
           document = pdfium.PdfDocument(sys.argv[1])
           pdfium_text = "\n".join(page.get_textpage().get_text_range() for page in document)
           normalized = pdfium_text.replace("\u200b", "").replace("\ufeff", "")
@@ -222,16 +254,17 @@ jobs:
               "Selectable vector text",
               "বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা:",
               "ক্ষ", "জ্ঞ", "শ্র", "প্র", "ক্র", "ত্র",
+              "শিক্ষার্থীর নাম",
           ]
           for value in expected:
               assert value in normalized, f"PDFium could not extract exact sequence {value!r}: {normalized!r}"
           assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in normalized), repr(normalized)
           print("pypdf diagnostic:", repr(pypdf_text))
           print("PDFium extracted:", repr(normalized))
-          print("PASS: vector PDF, exact Bengali Unicode in PDFium, and no raster page images")
+          print("PASS: patched vector PDF, Bengali clusters and phrase searchable in PDFium, no raster page images")
           '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
           python (Join-Path $root 'verify_pdf.py') $pdf
-          if ($LASTEXITCODE -ne 0) { throw 'Vector PDF extraction test failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Patched vector PDF extraction test failed' }
 
       - name: Test managed OSGeo4W GDAL OGR PROJ GEOS runtime
         shell: pwsh
