@@ -43,6 +43,7 @@ fn active_engine_root<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
         .unwrap_or(installed)
 }
 
+#[cfg(windows)]
 fn executable<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     active_engine_root(app).join("typst.exe")
 }
