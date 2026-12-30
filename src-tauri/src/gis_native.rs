@@ -462,22 +462,40 @@ fn nice_scale_length(maximum_metres: f64) -> Option<f64> {
         .find(|candidate| *candidate <= maximum_metres)
 }
 
-fn raster_map_svg(
-    title: &str,
-    preview_base64: &str,
+struct RasterMapLayout<'a> {
+    title: &'a str,
+    preview_base64: &'a str,
     raster_width: u64,
     raster_height: u64,
     source_width: u64,
     source_height: u64,
     minimum: f64,
     maximum: f64,
-    crs_label: &str,
+    crs_label: &'a str,
     extent: (f64, f64, f64, f64),
     scale_metres_per_pixel: Option<f64>,
     north_up: bool,
     scale_is_approximate: bool,
-    source_name: &str,
-) -> String {
+    source_name: &'a str,
+}
+
+fn raster_map_svg(layout: RasterMapLayout<'_>) -> String {
+    let RasterMapLayout {
+        title,
+        preview_base64,
+        raster_width,
+        raster_height,
+        source_width,
+        source_height,
+        minimum,
+        maximum,
+        crs_label,
+        extent,
+        scale_metres_per_pixel,
+        north_up,
+        scale_is_approximate,
+        source_name,
+    } = layout;
     const MAP_X: f64 = 64.0;
     const MAP_Y: f64 = 142.0;
     const MAP_AREA_WIDTH: f64 = 1472.0;
@@ -729,22 +747,22 @@ fn render_raster_map_blocking<R: Runtime>(
     let north_up = transform[2].abs() < 1e-10 && transform[4].abs() < 1e-10
         && transform[1] > 0.0 && transform[5] < 0.0;
     let scale = metres_per_pixel(&transform, raster_height, wkt);
-    let svg = raster_map_svg(
-        &map_title,
-        &preview_base64,
-        preview_width,
-        preview_height,
-        raster_width,
-        raster_height,
+    let svg = raster_map_svg(RasterMapLayout {
+        title: &map_title,
+        preview_base64: &preview_base64,
+        raster_width: preview_width,
+        raster_height: preview_height,
+        source_width: raster_width,
+        source_height: raster_height,
         minimum,
         maximum,
-        &crs_label,
+        crs_label: &crs_label,
         extent,
-        scale,
+        scale_metres_per_pixel: scale,
         north_up,
-        is_geographic_crs(wkt),
-        &input.file_name().and_then(|value| value.to_str()).unwrap_or("input.tif").to_string(),
-    );
+        scale_is_approximate: is_geographic_crs(wkt),
+        source_name: input.file_name().and_then(|value| value.to_str()).unwrap_or("input.tif"),
+    });
     fs::write(&map_path, svg.as_bytes())
         .map_err(|error| format!("Could not write raster thematic map layout: {error}"))?;
 
@@ -801,22 +819,22 @@ mod raster_map_tests {
 
     #[test]
     fn map_layout_embeds_real_preview_and_reports_source_dimensions() {
-        let svg = raster_map_svg(
-            "NDVI <Study Area>",
-            "AA==",
-            800,
-            400,
-            4000,
-            2000,
-            -1.0,
-            1.0,
-            "EPSG:32646",
-            (300000.0, 2500000.0, 304000.0, 2502000.0),
-            Some(10.0),
-            true,
-            false,
-            "ndvi.tif",
-        );
+        let svg = raster_map_svg(RasterMapLayout {
+            title: "NDVI <Study Area>",
+            preview_base64: "AA==",
+            raster_width: 800,
+            raster_height: 400,
+            source_width: 4000,
+            source_height: 2000,
+            minimum: -1.0,
+            maximum: 1.0,
+            crs_label: "EPSG:32646",
+            extent: (300000.0, 2500000.0, 304000.0, 2502000.0),
+            scale_metres_per_pixel: Some(10.0),
+            north_up: true,
+            scale_is_approximate: false,
+            source_name: "ndvi.tif",
+        });
         assert!(svg.contains("NDVI &lt;Study Area&gt;"));
         assert!(svg.contains("data:image/png;base64,AA=="));
         assert!(svg.contains("4000 × 2000 pixels"));
