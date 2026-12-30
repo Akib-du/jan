@@ -158,6 +158,59 @@ jobs:
         shell: bash
         run: yarn vitest run --project @janhq/web-app web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts
 
+      - name: Test Typst vector PDF and Bengali text extraction
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = 'https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'typst-test.zip'
+          $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = '19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736'
+          if ($actual -ne $expected) { throw "Typst SHA-256 mismatch: $actual" }
+          Expand-Archive -Path $zip -DestinationPath $root -Force
+          $typst = Get-ChildItem -Path $root -Filter 'typst.exe' -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $typst) { throw 'typst.exe was not found in the official release archive' }
+          $source = Join-Path $root 'vector-test.typ'
+          $svg = Join-Path $root 'chart.svg'
+          @'
+          <svg xmlns="http://www.w3.org/2000/svg" width="500" height="180" viewBox="0 0 500 180">
+            <rect width="500" height="180" fill="#ffffff"/>
+            <path d="M30 145 H470 M30 25 V145" stroke="#657583" fill="none" stroke-width="2"/>
+            <rect x="90" y="75" width="70" height="70" fill="#087f83"/>
+            <rect x="220" y="45" width="70" height="100" fill="#245b78"/>
+            <rect x="350" y="25" width="70" height="120" fill="#d49a37"/>
+          </svg>
+          '@ | Set-Content -Path $svg -Encoding utf8
+          @'
+          #set page(paper: "a4", margin: 20mm)
+          #set text(font: ("Nirmala UI", "Noto Sans Bengali", "Arial"), size: 11pt, lang: "bn", region: "BD")
+          = Vector PDF verification
+          This sentence must remain selectable: Selectable vector text.
+          বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা: ক্ষ, জ্ঞ, শ্র, প্র, ক্র, ত্র।
+          #table(columns: 2, [Parameter], [Value], [CRS], [EPSG:32646])
+          #image("chart.svg", width: 100%)
+          '@ | Set-Content -Path $source -Encoding utf8
+          $pdf = Join-Path $root 'vector-test.pdf'
+          & $typst compile --root $root --font-path 'C:\Windows\Fonts' $source $pdf
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Typst vector PDF compilation failed' }
+          python -m pip install --quiet pypdf
+          @'
+          from pypdf import PdfReader
+          import sys
+          reader = PdfReader(sys.argv[1])
+          text = "\n".join(page.extract_text() or "" for page in reader.pages)
+          assert "Selectable vector text" in text, repr(text)
+          assert "বাংলা" in text, repr(text)
+          assert "যুক্তাক্ষর" in text, repr(text)
+          assert len(reader.pages) >= 1
+          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
+          print("PASS: vector PDF, selectable text, Bengali extraction, and no raster page images")
+          '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
+          python (Join-Path $root 'verify_pdf.py') $pdf
+          if ($LASTEXITCODE -ne 0) { throw 'Vector PDF extraction test failed' }
+
       - name: Configure unsigned MSI-only build
         shell: bash
         run: |
