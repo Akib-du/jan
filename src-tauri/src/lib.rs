@@ -21,6 +21,9 @@ mod document_generation;
 mod gis_processing;
 
 #[cfg(not(feature = "cli"))]
+mod gis_native;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -75,6 +78,11 @@ macro_rules! invoke_commands_with_extras {
         gis_processing::list_gis_tools,
         gis_processing::gis_tool_help,
         gis_processing::run_gis_tool,
+        // Managed OSGeo4W GIS engine: GDAL/OGR, PROJ, GEOS and GRASS.
+        gis_native::gis_native_status,
+        gis_native::install_gis_native_engine,
+        gis_native::list_gis_native_tools,
+        gis_native::run_gis_native_tool,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
