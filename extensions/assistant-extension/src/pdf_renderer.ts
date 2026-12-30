@@ -108,7 +108,7 @@ function makePage(title: string, pageNumber: number): Page {
   ctx.fillRect(0, 0, PAGE_WIDTH, 8)
   ctx.font = 'bold 8px ' + FONT
   ctx.fillStyle = TEAL
-  ctx.fillText('JAN  /  ACADEMIC DOCUMENT', MARGIN, 34)
+  ctx.fillText('ACADEMIC DOCUMENT', MARGIN, 34)
   ctx.font = '8px ' + FONT
   ctx.fillStyle = MUTED
   ctx.textAlign = 'right'
@@ -397,7 +397,7 @@ export async function renderAcademicPdf(title: string, content: string): Promise
     item.ctx.strokeStyle = RULE
     item.ctx.beginPath(); item.ctx.moveTo(MARGIN, 802); item.ctx.lineTo(PAGE_WIDTH - MARGIN, 802); item.ctx.stroke()
     item.ctx.font = '8px ' + FONT; item.ctx.fillStyle = MUTED
-    item.ctx.fillText('JAN  /  DOCUMENT GENERATOR', MARGIN, 818)
+    item.ctx.fillText('ACADEMIC REPORT', MARGIN, 818)
     item.ctx.textAlign = 'right'
     item.ctx.fillText(String(index + 1) + ' / ' + String(pages.length), PAGE_WIDTH - MARGIN, 818)
     item.ctx.textAlign = 'left'
