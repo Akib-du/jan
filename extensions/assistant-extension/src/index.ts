@@ -198,7 +198,7 @@ class Assistants implements AssistantService {
     const replacement = 'When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file. ' + previous
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
-      if (!assistant.instructions.includes(previous) || assistant.instructions.includes('pass target_word_count')) continue
+      if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(previous) || assistant.instructions.includes('pass target_word_count')) continue
       assistant.instructions = assistant.instructions.replace(previous, replacement)
       const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
       try {
