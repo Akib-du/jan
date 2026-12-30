@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 13
+  private readonly CURRENT_MIGRATION_VERSION = 14
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -175,9 +175,32 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(13)
     }
 
+    if (currentVersion < 14) {
+      this.log.info('Running migration v14: Switch PDF generation to vector Typst output')
+      await this.migrateVectorPdfInstructions()
+      await this.saveMigrationVersion(14)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
+  }
+
+  /** Update existing assistant instructions to the native vector PDF workflow. */
+  private async migrateVectorPdfInstructions(): Promise<void> {
+    const previous = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    const replacement = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (!assistant.instructions.includes(previous)) continue
+      assistant.instructions = assistant.instructions.replace(previous, replacement)
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      } catch (error) {
+        this.log.error('Failed to migrate vector PDF routing:', error)
+      }
+    }
   }
 
   /** Upgrade stock GIS routing to the managed GDAL/OGR/PROJ engine without replacing custom prompts. */
