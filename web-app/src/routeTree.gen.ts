@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SystemMonitorRouteImport } from './routes/system-monitor'
 import { Route as LogsRouteImport } from './routes/logs'
 import { Route as ArtifactsRouteImport } from './routes/artifacts'
+import { Route as GISRouteImport } from './routes/gis'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as HubIndexRouteImport } from './routes/hub/index'
 import { Route as CoworkIndexRouteImport } from './routes/cowork/index'
@@ -52,6 +53,11 @@ const LogsRoute = LogsRouteImport.update({
 const ArtifactsRoute = ArtifactsRouteImport.update({
   id: '/artifacts',
   path: '/artifacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GISRoute = GISRouteImport.update({
+  id: '/gis',
+  path: '/gis',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -190,6 +196,9 @@ const SettingsExtensionsExtensionIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/artifacts': typeof ArtifactsRoute
+  '/gis': typeof GISRoute
+  '/gis': typeof GISRoute
+  '/gis': typeof GISRoute
   '/logs': typeof LogsRoute
   '/system-monitor': typeof SystemMonitorRoute
   '/cowork/$sessionId': typeof CoworkSessionIdRoute
@@ -284,6 +293,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/artifacts'
+    | '/gis'
+    | '/gis'
+    | '/gis'
     | '/logs'
     | '/system-monitor'
     | '/cowork/$sessionId'
@@ -376,6 +388,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ArtifactsRoute: typeof ArtifactsRoute
+  GISRoute: typeof GISRoute
   LogsRoute: typeof LogsRoute
   SystemMonitorRoute: typeof SystemMonitorRoute
   CoworkSessionIdRoute: typeof CoworkSessionIdRoute
@@ -615,6 +628,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ArtifactsRoute: ArtifactsRoute,
+  GISRoute: GISRoute,
   LogsRoute: LogsRoute,
   SystemMonitorRoute: SystemMonitorRoute,
   CoworkSessionIdRoute: CoworkSessionIdRoute,
