@@ -1,4 +1,5 @@
 name: Build Jan with native image generation - Windows MSI
+# Rebuild after GIS chat integration and document description syntax fix
 # Build trigger: latest feature branch source
 
 on:
