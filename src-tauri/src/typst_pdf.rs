@@ -294,11 +294,10 @@ mod tests {
         let root = temp_engine_root("wrong-source");
         write_valid_package(&root);
         let manifest_path = root.join("ENGINE_RELEASE.json");
-        let manifest: serde_json::Value = serde_json::from_slice(
+        let mut manifest: serde_json::Value = serde_json::from_slice(
             &fs::read(&manifest_path).expect("read source manifest"),
         )
         .expect("parse source manifest");
-        let mut manifest = manifest;
         manifest["typstCommit"] = serde_json::json!("0000000000000000000000000000000000000000");
         fs::write(
             &manifest_path,
