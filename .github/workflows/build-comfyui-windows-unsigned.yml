@@ -166,8 +166,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $engineSource = Join-Path $env:RUNNER_TEMP 'jan-typst-engine'
           git clone --filter=blob:none --no-checkout https://github.com/Sovichea/typst.git $engineSource
+          git -C $engineSource config core.autocrlf false
           git -C $engineSource checkout --detach e3a60d5aa897d718b465efc3de0031c7d74efb3b
+          git -C $engineSource apply --check "$env:GITHUB_WORKSPACE\tools\typst\keep-clusters-in-one-text-item.patch"
+          if ($LASTEXITCODE -ne 0) { throw 'The Bengali cluster-preserving Typst patch did not apply cleanly to the pinned source.' }
           git -C $engineSource apply "$env:GITHUB_WORKSPACE\tools\typst\keep-clusters-in-one-text-item.patch"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not apply the Bengali cluster-preserving Typst patch.' }
           Push-Location $engineSource
           cargo build --locked --release --package typst-cli
           if ($LASTEXITCODE -ne 0) { throw 'Patched Typsastra Typst CLI build failed' }
