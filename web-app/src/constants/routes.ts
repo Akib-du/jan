@@ -3,7 +3,6 @@ export const route = {
   home: '/',
   coworkSession: '/cowork/$sessionId',
   artifacts: '/artifacts',
-  gis: '/gis',
   appLogs: '/logs',
   project: '/project',
   projectDetail: '/project/$projectId',
