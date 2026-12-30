@@ -44,7 +44,9 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Value {
         "engine": "OSGeo4W",
         "available": binary(&root, "gdalinfo").is_file()
             && binary(&root, "ogr2ogr").is_file()
-            && binary(&root, "projinfo").is_file(),
+            && binary(&root, "projinfo").is_file()
+            && (root.join("bin").join("geos_c.dll").is_file()
+                || root.join("bin").join("geos.dll").is_file()),
         "engineDirectory": root.to_string_lossy(),
         "components": {
             "GDAL": binary(&root, "gdalinfo").is_file(),
@@ -126,6 +128,10 @@ pub async fn install_gis_native_engine<R: Runtime>(app_handle: AppHandle<R>) -> 
                 if !binary(&root_for_task, required).is_file() {
                     return Err(format!("OSGeo4W finished but required component '{required}' is missing."));
                 }
+            }
+            if !root_for_task.join("bin").join("geos_c.dll").is_file()
+                && !root_for_task.join("bin").join("geos.dll").is_file() {
+                return Err("OSGeo4W finished but the GEOS geometry library is missing.".into());
             }
             Ok::<(), String>(())
         }).await.map_err(|e| format!("GIS installation task failed: {e}"))??;
