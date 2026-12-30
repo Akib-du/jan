@@ -220,7 +220,8 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
       case 'pptx': contentBase64 = pptx(title, args.content); break
     }
     const path = await invoke<string>('write_generated_document', { filename, contentBase64 })
-    const pdfNote = args.format === 'pdf' ? '\nNote: PDF pages are rasterized at high resolution for reliable Bengali shaping and figure rendering; PDF text is not selectable or searchable. Use DOCX when editable/searchable text is required.' : ''\n    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + pdfNote }] }
+    const pdfNote = args.format === 'pdf' ? '\nNote: PDF pages are rasterized at high resolution for reliable Bengali shaping and figure rendering; PDF text is not selectable or searchable. Use DOCX when editable/searchable text is required.' : ''
+    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + pdfNote }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     ctx.log.error('[Jan Document Generator] failed:', message)
@@ -238,7 +239,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
         format: { type: 'string', enum: ['pdf', 'docx', 'xlsx', 'pptx'], description: 'Output format.' },
         title: { type: 'string', description: 'Document title.' },
         filename: { type: 'string', description: 'Optional output filename.' },
-        content: { type: 'string', description: 'Full document body (up to 8 MB, including inline image data). Use Markdown headings and lists; pipe-delimited Markdown tables; fenced ```chart JSON blocks for bar/line/pie charts; fenced ```flow blocks for methodology diagrams; and Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs for maps, figures, and illustrations. Preserve Bengali Unicode exactly. Cite map/figure sources in captions when supplied.' },
+        content: { type: 'string', description: 'Full document body (up to 8 MB, including inline image data). Use Markdown headings and lists; pipe-delimited Markdown tables; fenced ```chart JSON blocks for bar/line/pie/scatter charts; fenced ```flow blocks for methodology diagrams; and Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs for maps, figures, and illustrations. Preserve Bengali Unicode exactly. Cite map/figure sources in captions when supplied.' },
       },
       required: ['format', 'content'],
     },
