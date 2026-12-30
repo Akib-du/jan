@@ -58,6 +58,9 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> Value {
             "GRASS": root.join("apps").join("grass").is_dir()
         },
         "availableTools": tools,
+        "rasterThematicMapReady": binary(&root, "gdalinfo").is_file()
+            && binary(&root, "gdaldem").is_file()
+            && binary(&root, "gdal_translate").is_file(),
         "supportedFormats": [
             "GeoTIFF", "COG", "VRT", "IMG", "NetCDF", "HDF",
             "Shapefile", "GeoPackage", "GeoJSON", "KML", "GML",
@@ -465,6 +468,7 @@ fn raster_map_svg(
     extent: (f64, f64, f64, f64),
     scale_metres_per_pixel: Option<f64>,
     north_up: bool,
+    scale_is_approximate: bool,
     source_name: &str,
 ) -> String {
     const MAP_X: f64 = 64.0;
@@ -513,7 +517,6 @@ fn raster_map_svg(
                 bar_width / 2.0,
                 bar_width / 2.0,
                 bar_width / 2.0,
-                bar_width / 2.0,
                 bar_width + 5.0,
                 label
             )
@@ -526,7 +529,7 @@ fn raster_map_svg(
 
     let scale_note = if scale_bar.is_empty() {
         "Scale bar omitted: CRS units are not recognised.".to_string()
-    } else if crs.to_ascii_lowercase().contains("geographic") {
+    } else if scale_is_approximate {
         "Scale bar is approximate at the raster centre latitude.".to_string()
     } else {
         "Scale bar derived from the raster geotransform and CRS units.".to_string()
@@ -730,6 +733,7 @@ fn render_raster_map_blocking<R: Runtime>(
         extent,
         scale,
         north_up,
+        wkt.to_ascii_lowercase().contains("geogcrs[") || wkt.to_ascii_lowercase().contains("geogcs["),
         &input.file_name().and_then(|value| value.to_str()).unwrap_or("input.tif").to_string(),
     );
     fs::write(&map_path, svg.as_bytes())
