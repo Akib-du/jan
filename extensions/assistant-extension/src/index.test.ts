@@ -328,6 +328,9 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
+    expect(readAssistant('legacy-pdf').instructions).toContain('Typsastra Enhanced Unicode')
+    expect(readAssistant('legacy-pdf').instructions).toContain('selectable/searchable logical Unicode')
+    expect(readAssistant('legacy-pdf').instructions).not.toContain('desktop WebView complex-script text shaper')
     expect(files.get(VERSION_FILE)).toBe('16')
   })
 
