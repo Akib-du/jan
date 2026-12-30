@@ -4,7 +4,6 @@ import {
   type MCPTool,
   type MCPToolCallResult,
 } from '@janhq/core'
-import { invoke } from '@tauri-apps/api/core'
 import { renderAcademicPdf } from './pdf_renderer'
 
 type Args = { format: 'pdf' | 'docx' | 'xlsx' | 'pptx'; title?: string; filename?: string; content: string; target_word_count?: number }
@@ -283,8 +282,8 @@ function pptx(title: string, content: string): string {
   return zip(files)
 }
 
-async function pdf(title: string, content: string): Promise<string> {
-  return base64(await renderAcademicPdf(title, content))
+async function pdf(ctx: InternalExtensionContext, title: string, content: string): Promise<string> {
+  return base64(await renderAcademicPdf(ctx, title, content))
 }
 
 async function generateDocument(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
@@ -310,18 +309,18 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
     let contentBase64: string
     switch (args.format) {
       case 'pdf': {
-        const engine = await invoke<JsonObject>('typst_engine_status')
+        const engine = await ctx.internal.nativeCommands.invoke<JsonObject>('typst_engine_status')
         if (engine.available !== true) {
           throw new Error('The native vector PDF engine is not installed. Check get_jan_pdf_engine_status, explain the optional Typst download to the user, and ask permission before calling download_jan_pdf_engine.')
         }
-        contentBase64 = await pdf(title, args.content)
+        contentBase64 = await pdf(ctx, title, args.content)
         break
       }
       case 'docx': contentBase64 = docx(title, args.content); break
       case 'xlsx': contentBase64 = xlsx(title, args.content); break
       case 'pptx': contentBase64 = pptx(title, args.content); break
     }
-    const path = await invoke<string>('write_generated_document', { filename, contentBase64 })
+    const path = await ctx.internal.nativeCommands.invoke<string>('write_generated_document', { filename, contentBase64 })
     return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + (args.format === 'pdf' ? '\nPDF uses vector text and graphics; text is selectable and searchable.' : '') }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -330,9 +329,9 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
   }
 }
 
-async function typstEngineStatus(): Promise<MCPToolCallResult> {
+async function typstEngineStatus(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('typst_engine_status')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('typst_engine_status')
     return { error: '', content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -342,7 +341,7 @@ async function typstEngineStatus(): Promise<MCPToolCallResult> {
 
 async function downloadTypstEngine(ctx: InternalExtensionContext): Promise<MCPToolCallResult> {
   try {
-    const result = await invoke<JsonObject>('download_typst_engine')
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('download_typst_engine')
     return { error: '', content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -361,7 +360,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
   ctx.subscriptions.add(ctx.internal.tools.register({
     name: 'get_jan_pdf_engine_status',
     definition: () => pdfStatusTool,
-    call: () => typstEngineStatus(),
+    call: () => typstEngineStatus(ctx),
   }))
 
   const pdfInstallTool: MCPTool = {
