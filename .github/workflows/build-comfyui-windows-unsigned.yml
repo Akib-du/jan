@@ -22,6 +22,7 @@ on:
       - 'src-tauri/src/image_generation.rs'
       - 'src-tauri/src/gis_native.rs'
       - 'src-tauri/src/document_generation.rs'
+      - 'src-tauri/src/typst_pdf.rs'
       - 'src-tauri/src/lib.rs'
       - 'src-tauri/tauri.bundle.windows.nsis.template'
       - 'core/**'
