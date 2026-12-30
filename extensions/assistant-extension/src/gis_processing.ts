@@ -185,6 +185,65 @@ async function runNativeTool(ctx: InternalExtensionContext, input: unknown): Pro
   }
 }
 
+async function createRasterThematicMap(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
+  const args = object(input)
+  const inputPath = typeof args?.input_path === 'string' ? args.input_path.trim() : ''
+  const title = typeof args?.title === 'string' ? args.title.trim() : undefined
+  const minimum = args?.minimum
+  const maximum = args?.maximum
+
+  if (!inputPath || !/^(?:[A-Za-z]:\\|\\\\)/.test(inputPath)) {
+    return failure(
+      'Provide the absolute path of the attached or user-selected single-band GeoTIFF. Never invent a path.',
+      'Invalid raster input path.'
+    )
+  }
+  if ((minimum !== undefined && (typeof minimum !== 'number' || !Number.isFinite(minimum))) ||
+      (maximum !== undefined && (typeof maximum !== 'number' || !Number.isFinite(maximum))) ||
+      ((minimum === undefined) !== (maximum === undefined)) ||
+      (typeof minimum === 'number' && typeof maximum === 'number' && minimum >= maximum)) {
+    return failure(
+      'minimum and maximum must either both be omitted for an automatic data stretch or both be finite numbers with minimum smaller than maximum.',
+      'Invalid raster stretch.'
+    )
+  }
+
+  try {
+    const result = await ctx.internal.nativeCommands.invoke<JsonObject>('render_raster_thematic_map', {
+      inputPath,
+      title,
+      minimum,
+      maximum,
+    })
+    const mapPath = typeof result.map_svg === 'string' ? result.map_svg : ''
+    const previewPath = typeof result.preview_png === 'string' ? result.preview_png : ''
+    const colorizedPath = typeof result.colorized_geotiff === 'string' ? result.colorized_geotiff : ''
+    if (result.success !== true || !mapPath || !previewPath || !colorizedPath) {
+      return failure('The GIS renderer did not confirm all expected map outputs. No map is being reported as complete.', 'Raster map generation failed.')
+    }
+
+    const mapUrl = ctx.internal.nativeCommands.convertFileSrc(mapPath)
+    const metadata = [
+      'Raster thematic map rendered locally from the source GeoTIFF pixel values with GDAL (not AI-generated).',
+      'Colour ramp: ' + String(result.palette ?? 'green to red') + '.',
+      'Data stretch: ' + String(result.minimum) + ' to ' + String(result.maximum) + '.',
+      'Raster: ' + String(result.width) + ' × ' + String(result.height) + ' pixels.',
+      'CRS: ' + String(result.crs ?? 'not reported') + '.',
+      '',
+      '![Raster thematic map](' + mapUrl + ')',
+      '',
+      'Output files:',
+      '- Map layout (SVG): ' + mapPath,
+      '- Raster preview (PNG): ' + previewPath,
+      '- Georeferenced colour GeoTIFF: ' + colorizedPath,
+    ]
+    return success(metadata.join('\n'))
+  } catch (error) {
+    ctx.log.error('[Jan Raster Map Renderer] rendering failed:', error)
+    return failure(error, 'Could not render the raster thematic map.')
+  }
+}
+
 export function registerGisProcessingTools(ctx: InternalExtensionContext): void {
   register(
     ctx,
@@ -249,6 +308,20 @@ export function registerGisProcessingTools(ctx: InternalExtensionContext): void 
     {},
     [],
     () => listNativeTools(ctx)
+  )
+
+  register(
+    ctx,
+    'create_jan_raster_thematic_map',
+    'Create a real cartographic map from a user-authorized, georeferenced, single-band continuous GeoTIFF using GDAL pixel values. This is the required tool for requests such as NDVI/LST/NDWI/NDBI raster thematic maps, colour ramps, legends, and map layouts. The default low-to-high ramp is green → light green → yellow → orange → red. It produces a map-layout SVG with embedded raster preview, a PNG preview, and a georeferenced colour GeoTIFF. It does not use image generation. Do not use this tool for multi-band imagery or non-georeferenced rasters.',
+    {
+      input_path: { type: 'string', description: 'Absolute path of the actual attached or explicitly selected single-band GeoTIFF. Never invent a path.' },
+      title: { type: 'string', description: 'Optional map title. Defaults to the raster filename plus “Thematic Map”.' },
+      minimum: { type: 'number', description: 'Optional map stretch minimum. Must be supplied together with maximum; otherwise the source raster statistics are used.' },
+      maximum: { type: 'number', description: 'Optional map stretch maximum. Must be supplied together with minimum; otherwise the source raster statistics are used.' },
+    },
+    ['input_path'],
+    (args) => createRasterThematicMap(ctx, args)
   )
 
   register(
