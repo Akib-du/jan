@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('10')
+    expect(files.get(VERSION_FILE)).toBe('11')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -327,7 +327,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-pdf').instructions).toContain('PDF supports Bengali and mixed Bengali-English')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
-    expect(files.get(VERSION_FILE)).toBe('10')
+    expect(files.get(VERSION_FILE)).toBe('11')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -338,12 +338,12 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
-    expect(files.get(VERSION_FILE)).toBe('10')
+    expect(files.get(VERSION_FILE)).toBe('11')
   })
 
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '10')
+    files.set(VERSION_FILE, '11')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -358,6 +358,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('10')
+    expect(files.get(VERSION_FILE)).toBe('11')
   })
 })
