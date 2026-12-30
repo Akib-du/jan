@@ -103,7 +103,7 @@ fn extract_verified_archive(bytes: Vec<u8>, root: &Path) -> Result<PathBuf, Stri
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)
             .map_err(|error| format!("Could not read GIS engine archive entry: {error}"))?;
-        let Some(relative_path) = entry.enclosed_name().map(Path::to_path_buf) else {
+        let Some(relative_path) = entry.enclosed_name() else {
             return Err("WhiteboxTools archive contains an unsafe file path.".into());
         };
         if entry.size() > 512 * 1024 * 1024 {
