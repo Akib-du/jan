@@ -125,6 +125,48 @@
         } catch (_) {}
       })()
     </script>
+
+    <script>
+      // Last-resort startup diagnostics: this runs even if the React bundle
+      // never loads, so Android cannot remain on an unexplained blank screen.
+      (function () {
+        var reported = false
+        function report(message) {
+          if (reported || document.documentElement.classList.contains('loaded')) return
+          reported = true
+          var root = document.getElementById('root')
+          if (!root) return
+          document.documentElement.classList.add('loaded')
+          document.getElementById('initial-loader')?.remove()
+          var panel = document.createElement('main')
+          panel.style.cssText = 'min-height:100dvh;box-sizing:border-box;padding:24px;display:grid;align-content:center;gap:12px;background:#171717;color:#fff;font:14px system-ui,sans-serif'
+          var title = document.createElement('h1')
+          title.textContent = 'Jan startup failed'
+          title.style.cssText = 'font-size:22px;margin:0'
+          var detail = document.createElement('pre')
+          detail.textContent = message
+          detail.style.cssText = 'max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:8px;background:#292929;font-size:12px'
+          var retry = document.createElement('button')
+          retry.textContent = 'Restart Jan'
+          retry.style.cssText = 'padding:12px 16px;border:0;border-radius:8px;background:#e87535;color:#fff;font-size:15px'
+          retry.onclick = function () { window.location.reload() }
+          panel.append(title, detail, retry)
+          root.replaceChildren(panel)
+        }
+        window.addEventListener('error', function (event) {
+          var target = event.target
+          var resource = target && (target.src || target.href)
+          report('JavaScript/resource loading error: ' + (event.message || resource || 'Unknown error'))
+        }, true)
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason
+          report('Unhandled startup rejection: ' + (reason && reason.message ? reason.message : String(reason)))
+        })
+        setTimeout(function () {
+          report('Jan did not finish starting within 30 seconds. The frontend bundle may not have loaded, or native service initialization may be stuck.')
+        }, 30000)
+      })()
+    </script>
   </head>
   <body>
     <div id="initial-loader" data-tauri-drag-region>
