@@ -219,14 +219,21 @@ jobs:
           $shaping = Replace-Once $shaping $oldBlock $newBlock 'cluster grouping'
           $shaping = Replace-Once $shaping 'let pos = Point::new(offset, top + shift - y_offset.at(size));' 'let pos = Point::new(offset, top + shift - baseline.at(size));' 'cluster baseline positioning'
           $shaping = Replace-Once $shaping '.map(|shaped: &ShapedGlyph| {' '.map(|&(shaped, _)| {' 'cluster glyph iteration'
+          $oldOffset = @(
+            '                        x_offset,',
+            '                        y_advance: Em::zero(),',
+            '                        y_offset: Em::zero(),'
+          ) -join ([char]10)
           $newOffset = @(
+            '                        x_offset,',
+            '                        y_advance: Em::zero(),',
             '                        // Position each mark relative to its cluster baseline.',
             '                        y_offset: Em::from_abs(',
             '                            (shaped.y_offset - baseline).at(size),',
             '                            glyph_size,',
             '                        ),'
           ) -join ([char]10)
-          $shaping = Replace-Once $shaping 'y_offset: Em::zero(),' $newOffset 'cluster-relative glyph offset'
+          $shaping = Replace-Once $shaping $oldOffset $newOffset 'cluster-relative glyph offset'
 
           if ($shaping.Contains('group_by_key(|g| (g.font.clone(), g.y_offset, g.size))')) {
             throw 'The original split-by-mark-offset grouping is still present.'
