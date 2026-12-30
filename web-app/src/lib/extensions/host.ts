@@ -11,7 +11,6 @@ import {
   type ExtensionContext,
   type ExtensionModule,
   type ModelCapability,
-  type JanNativeCommand,
   type PermissionString,
   type ProviderModel,
   type ValidatedManifest,
@@ -27,6 +26,7 @@ import {
   EngineManager,
   fs,
   type InternalToolRegistry,
+  type JanNativeCommand,
   type ServiceRegistry,
 } from '@janhq/core'
 import { toast } from 'sonner'
