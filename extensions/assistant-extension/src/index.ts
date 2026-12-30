@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 11
+  private readonly CURRENT_MIGRATION_VERSION = 12
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -163,9 +163,39 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(11)
     }
 
+    if (currentVersion < 12) {
+      this.log.info('Running migration v12: Preserve requested document length and completeness')
+      await this.migrateDocumentContentCompleteness()
+      await this.saveMigrationVersion(12)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
+  }
+
+  /** Add document length and completeness requirements to Jan-managed prompts. */
+  private async migrateDocumentContentCompleteness(): Promise<void> {
+    const marker = '\\n\\nDOCUMENT CONTENT COMPLETENESS:'
+    const section = [
+      'DOCUMENT CONTENT COMPLETENESS:',
+      'When creating a document, write the complete requested content before calling generate_document_with_jan. Do not answer a requested report with an outline, abstract-only response, short summary, or a few generic paragraphs unless the user explicitly asks for that. Treat requested word counts as real requirements: target the requested count closely (normally within ±5%), and never silently substitute a much shorter document. If the user asks for 200 words, produce approximately 200 substantive words; if they ask for 1,000 words, produce approximately 1,000 substantive words. Include all requested sections and develop each with relevant explanations, evidence, examples, methods, interpretation, limitations, and references as appropriate. Do not count headings, table-of-contents entries, or references as body words unless the user says otherwise. Before generating the file, check that the content is complete, that no requested section is missing, and that it has not been truncated. If a platform or context limit prevents the requested length, state the limitation and ask to split the document rather than silently shortening it. Pass the full unabridged body to the document tool.'
+    ].join('\\n')
+    try {
+      const assistants = await this.readAssistantsFromDisk()
+      for (const assistant of assistants) {
+        if (!assistant.instructions.includes('DOCUMENT GENERATION ROUTING:') || assistant.instructions.includes(marker)) continue
+        const gisMarker = '\\n\\nGIS PROCESSING ROUTING:'
+        const position = assistant.instructions.indexOf(gisMarker)
+        assistant.instructions = position >= 0
+          ? assistant.instructions.slice(0, position) + '\\n\\n' + section + assistant.instructions.slice(position)
+          : assistant.instructions + '\\n\\n' + section
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      }
+    } catch (error) {
+      this.log.error('Failed to migrate document content completeness instructions:', error)
+    }
   }
 
   /**
@@ -599,6 +629,10 @@ When handling user queries:
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
 Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. For tables, use Markdown pipe tables. For bar, line, pie, or scatter charts, provide fenced chart JSON blocks. For methodology flowcharts, use fenced flow blocks with steps separated by ->. Embed actual maps, scientific figures, and illustrations using Markdown images with inline PNG, JPEG, or SVG base64 data URIs. Do not invent spatial data or claim maps are real without a supplied map image or source. Never claim a file was created unless the tool returns a successful saved path.
+
+DOCUMENT CONTENT COMPLETENESS:
+When creating a document, write the complete requested content before calling generate_document_with_jan. Do not answer a requested report with an outline, abstract-only response, short summary, or a few generic paragraphs unless the user explicitly asks for that. Treat requested word counts as real requirements: target the requested count closely (normally within ±5%), and never silently substitute a much shorter document. If the user asks for 200 words, produce approximately 200 substantive words; if they ask for 1,000 words, produce approximately 1,000 substantive words. Include all requested sections and develop each with relevant explanations, evidence, examples, methods, interpretation, limitations, and references as appropriate. Do not count headings, table-of-contents entries, or references as body words unless the user says otherwise. Before generating the file, check that the content is complete, that no requested section is missing, and that it has not been truncated. If a platform or context limit prevents the requested length, state the limitation and ask to split the document rather than silently shortening it. Pass the full unabridged body to the document tool.
+
 
 GIS PROCESSING ROUTING:
 When the user asks to process or analyse GIS, remote-sensing, terrain, hydrology, LiDAR, or spatial data, use Jan's local GIS processing tools in chat; do not open or create a separate GIS Workspace UI. First identify the user's actual input file paths from current attachment metadata or explicit @path references. Never invent a path from a filename. If no usable path is available, ask the user to attach/select the dataset in Jan or reference it with @path. For Shapefiles, use the .shp path and keep the .shx, .dbf, and .prj companion files beside it.
