@@ -418,9 +418,14 @@ fn raster_extent(transform: &[f64; 6], width: u64, height: u64) -> (f64, f64, f6
     (min_x, min_y, max_x, max_y)
 }
 
+fn is_geographic_crs(wkt: &str) -> bool {
+    let root = wkt.trim_start().to_ascii_lowercase();
+    root.starts_with("geogcrs[") || root.starts_with("geogcs[")
+}
+
 fn metres_per_pixel(transform: &[f64; 6], height: u64, wkt: &str) -> Option<f64> {
     let lower = wkt.to_ascii_lowercase();
-    if lower.contains("geogcrs[") || lower.contains("geogcs[") {
+    if is_geographic_crs(wkt) {
         // Geographic-coordinate scale is approximate at the raster centre latitude.
         let latitude = (transform[3] + transform[5] * (height as f64 / 2.0)).clamp(-89.9, 89.9);
         let longitude_scale = 111_320.0 * latitude.to_radians().cos().abs();
@@ -737,7 +742,7 @@ fn render_raster_map_blocking<R: Runtime>(
         extent,
         scale,
         north_up,
-        wkt.to_ascii_lowercase().contains("geogcrs[") || wkt.to_ascii_lowercase().contains("geogcs["),
+        is_geographic_crs(wkt),
         &input.file_name().and_then(|value| value.to_str()).unwrap_or("input.tif").to_string(),
     );
     fs::write(&map_path, svg.as_bytes())
@@ -818,6 +823,13 @@ mod raster_map_tests {
         assert!(svg.contains("Green → red colour ramp"));
         assert!(svg.contains("stop-color=\"#008000\""));
         assert!(svg.contains("ndvi.tif"));
+    }
+
+    #[test]
+    fn projected_crs_with_embedded_base_geographic_crs_is_not_misclassified() {
+        let projected = r#"PROJCRS["WGS 84 / UTM zone 46N",BASEGEOGCRS["WGS 84"]]"#;
+        assert!(!is_geographic_crs(projected));
+        assert!(is_geographic_crs(r#"GEOGCRS["WGS 84"]"#));
     }
 
     #[test]
