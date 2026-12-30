@@ -510,6 +510,7 @@ Current date: {{current_date}}`
     try {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
+        if (typeof assistant.instructions !== 'string') continue
         const start = assistant.instructions.indexOf(marker)
         if (start < 0) continue
         const end = assistant.instructions.indexOf('\n\nDOCUMENT GENERATION ROUTING:', start + marker.length)
@@ -556,7 +557,7 @@ Current date: {{current_date}}`
     try {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
-        if (!assistant.instructions.includes(oldRouting)) continue
+        if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(oldRouting)) continue
         assistant.instructions = assistant.instructions.replace(oldRouting, newRouting)
         const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
@@ -573,7 +574,7 @@ Current date: {{current_date}}`
     try {
       const assistants = await this.readAssistantsFromDisk()
       for (const assistant of assistants) {
-        if (!assistant.instructions.includes(oldText)) continue
+        if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(oldText)) continue
         assistant.instructions = assistant.instructions.replace(oldText, newText)
         const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
         await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
