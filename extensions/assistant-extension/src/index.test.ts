@@ -339,6 +339,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
     expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
+    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_native_tool')
     expect(files.get(VERSION_FILE)).toBe('13')
   })
 
