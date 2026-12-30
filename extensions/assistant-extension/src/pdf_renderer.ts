@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core'
+
 type Block =
   | { kind: 'heading'; text: string; level: number }
   | { kind: 'paragraph'; text: string }
@@ -372,12 +374,169 @@ function makePdf(canvases: HTMLCanvasElement[]): Uint8Array {
   return concatBytes([pdf, encode(xref)])
 }
 
+
+type TypstAsset = { name: string; dataBase64: string }
+function typstEscape(value: string): string {
+  const special = new Set(['\\', '#', '*', '_', String.fromCharCode(96), '[', ']', '{', '}', '$', '<', '>'])
+  return [...value].map(char => special.has(char) ? '\\' + char : char).join('')
+}
+function svgEscape(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+}
+function utf8Base64(value: string): string {
+  const bytes = new TextEncoder().encode(value)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+function piePath(cx: number, cy: number, radius: number, start: number, end: number): string {
+  const point = (angle: number) => [cx + radius * Math.cos(angle), cy + radius * Math.sin(angle)]
+  const a = point(start), b = point(end), large = end - start > Math.PI ? 1 : 0
+  return 'M ' + cx + ' ' + cy + ' L ' + a[0].toFixed(2) + ' ' + a[1].toFixed(2) +
+    ' A ' + radius + ' ' + radius + ' 0 ' + large + ' 1 ' + b[0].toFixed(2) + ' ' + b[1].toFixed(2) + ' Z'
+}
+function chartSvg(spec: ChartSpec): string {
+  const width = 900, height = 430
+  const data = (spec.data ?? []).map((item, index) => ({
+    label: String(item.label ?? item.x ?? ('Item ' + (index + 1))),
+    value: Number(item.value ?? item.y ?? 0),
+  })).filter(item => Number.isFinite(item.value))
+  const colors = ['#087f83', '#245b78', '#d49a37', '#71869a', '#55a6a1', '#b7c4cc']
+  const title = svgEscape(spec.title || 'Figure')
+  if (!data.length) return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430"><text x="40" y="60">' + title + ': no data</text></svg>'
+  const max = Math.max(1, ...data.map(item => Math.abs(item.value)))
+  let shapes = '<text x="48" y="42" font-size="26" font-weight="700" fill="#17324d">' + title + '</text>'
+  if (spec.type === 'pie') {
+    const total = data.reduce((sum, item) => sum + Math.max(0, item.value), 0) || 1
+    let angle = -Math.PI / 2
+    data.forEach((item, index) => {
+      const next = angle + Math.max(0, item.value) / total * Math.PI * 2
+      shapes += '<path d="' + piePath(280, 235, 150, angle, next) + '" fill="' + colors[index % colors.length] + '" stroke="#fff" stroke-width="3"/>'
+      angle = next
+      const y = 120 + index * 42
+      shapes += '<rect x="520" y="' + (y - 19) + '" width="18" height="18" fill="' + colors[index % colors.length] + '"/><text x="550" y="' + (y - 4) + '" font-size="19" fill="#283846">' + svgEscape(item.label) + ': ' + item.value + '</text>'
+    })
+  } else {
+    const left = 100, top = 90, plotW = 730, plotH = 250, base = top + plotH
+    shapes += '<path d="M ' + left + ' ' + top + ' V ' + base + ' H ' + (left + plotW) + '" fill="none" stroke="#8797a3" stroke-width="2"/>'
+    for (let tick = 1; tick <= 4; tick++) {
+      const y = base - tick * plotH / 4
+      shapes += '<path d="M ' + left + ' ' + y + ' H ' + (left + plotW) + '" stroke="#e3e9ed" stroke-width="1"/>'
+      shapes += '<text x="' + (left - 14) + '" y="' + (y + 6) + '" text-anchor="end" font-size="16" fill="#657583">' + (max * tick / 4).toFixed(1) + '</text>'
+    }
+    const xAt = (index: number) => left + (index + 0.5) * plotW / data.length
+    const yAt = (value: number) => base - value / max * plotH
+    if (spec.type === 'line' || spec.type === 'scatter') {
+      if (spec.type === 'line') {
+        shapes += '<polyline points="' + data.map((item, index) => xAt(index) + ',' + yAt(item.value)).join(' ') + '" fill="none" stroke="#087f83" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+      }
+      data.forEach((item, index) => { shapes += '<circle cx="' + xAt(index) + '" cy="' + yAt(item.value) + '" r="7" fill="#087f83"/>' })
+    } else {
+      const step = plotW / data.length, barW = Math.min(76, step * 0.68)
+      data.forEach((item, index) => {
+        const barH = Math.abs(item.value) / max * plotH, x = xAt(index) - barW / 2
+        shapes += '<rect x="' + x + '" y="' + (base - barH) + '" width="' + barW + '" height="' + barH + '" rx="4" fill="' + colors[index % colors.length] + '"/>'
+      })
+    }
+    data.forEach((item, index) => {
+      const x = xAt(index)
+      shapes += '<text x="' + x + '" y="' + (base + 30) + '" text-anchor="middle" font-size="15" fill="#283846">' + svgEscape(item.label.slice(0, 18)) + '</text>'
+      shapes += '<text x="' + x + '" y="' + Math.max(top + 18, yAt(item.value) - 12) + '" text-anchor="middle" font-size="16" fill="#17324d">' + item.value + '</text>'
+    })
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="430" viewBox="0 0 900 430"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
+}
+function flowSvg(labels: string[]): string {
+  const width = 820, boxW = 600, boxH = 58, gap = 38, top = 28
+  const height = top * 2 + labels.length * boxH + Math.max(0, labels.length - 1) * gap
+  let shapes = ''
+  labels.forEach((label, index) => {
+    const y = top + index * (boxH + gap), accent = index === 0 || index === labels.length - 1
+    shapes += '<rect x="110" y="' + y + '" width="' + boxW + '" height="' + boxH + '" rx="12" fill="' + (accent ? '#e8f4f3' : '#f2f5f8') + '" stroke="' + (accent ? '#087f83' : '#9babb6') + '" stroke-width="2"/>'
+    shapes += '<text x="410" y="' + (y + 36) + '" text-anchor="middle" font-size="22" fill="#17324d">' + svgEscape(label) + '</text>'
+    if (index < labels.length - 1) shapes += '<path d="M 410 ' + (y + boxH + 2) + ' V ' + (y + boxH + gap - 7) + ' m -7 -8 l 7 8 l 7 -8" fill="none" stroke="#087f83" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
+  })
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="820" height="' + height + '" viewBox="0 0 820 ' + height + '"><rect width="100%" height="100%" fill="#fff"/>' + shapes + '</svg>'
+}
+function buildTypstDocument(title: string, content: string): { source: string; images: TypstAsset[] } {
+  const images: TypstAsset[] = []
+  let assetIndex = 0
+  const addAsset = (prefix: string, mime: string, dataBase64: string): string => {
+    const extension = mime === 'image/svg+xml' ? 'svg' : mime === 'image/jpeg' ? 'jpg' : 'png'
+    const name = prefix + '_' + (++assetIndex) + '.' + extension
+    images.push({ name, dataBase64 })
+    return name
+  }
+  const imageBlock = (name: string, caption: string) =>
+    '#align(center)[#image("assets/' + name + '", width: 100%)]\n' +
+    (caption ? '#align(center)[#text(size: 8pt, fill: rgb("657583"), style: "italic")[' + typstEscape(caption) + ']]\n' : '')
+  let source = [
+    '#set page(paper: "a4", margin: (x: 19mm, top: 24mm, bottom: 22mm))',
+    '#set text(font: ("Nirmala UI", "Noto Sans Bengali", "Vrinda", "Arial"), size: 10pt, lang: "bn", region: "BD", fill: rgb("283846"))',
+    '#set par(justify: true, leading: 0.68em, spacing: 0.72em)',
+    '#set heading(numbering: none)',
+    '#set list(marker: "•", indent: 16pt, body-indent: 5pt)',
+    '',
+    '#align(center)[#text(size: 22pt, weight: "bold", fill: rgb("17324d"))[' + typstEscape(title) + ']]',
+    '#v(12pt)',
+    '#line(length: 100%, stroke: 1.2pt + rgb("087f83"))',
+    '#v(12pt)',
+    '',
+  ].join('\n')
+  for (const block of parseBlocks(content)) {
+    if (block.kind === 'heading') {
+      source += '#heading(level: ' + block.level + ')[' + typstEscape(block.text) + ']\n'
+    } else if (block.kind === 'paragraph') {
+      source += '#par(justify: true)[' + typstEscape(block.text) + ']\n'
+    } else if (block.kind === 'bullet') {
+      source += '- ' + typstEscape(block.text) + '\n'
+    } else if (block.kind === 'table') {
+      const count = Math.max(1, ...block.rows.map(row => row.length))
+      const cells = block.rows.flatMap((row, rowIndex) =>
+        Array.from({ length: count }, (_, col) => {
+          const text = typstEscape(row[col] ?? '')
+          return rowIndex === 0 ? '[#text(weight: "bold", fill: rgb("17324d"))[' + text + ']]' : '[' + text + ']'
+        })
+      )
+      source += '#table(columns: ' + count + ', stroke: 0.5pt + rgb("dbe4e9"), inset: 6pt, ' + cells.join(', ') + ')\n'
+    } else if (block.kind === 'chart') {
+      const name = addAsset('chart', 'image/svg+xml', utf8Base64(chartSvg(block.spec)))
+      source += imageBlock(name, '')
+    } else if (block.kind === 'flow') {
+      const name = addAsset('flow', 'image/svg+xml', utf8Base64(flowSvg(block.labels)))
+      source += imageBlock(name, '')
+    } else if (block.kind === 'image') {
+      const match = /^data:(image\/(?:png|jpeg|jpg|svg\+xml));base64,([A-Za-z0-9+/=\s]+)$/i.exec(block.source)
+      if (match) {
+        const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase()
+        const name = addAsset('figure', mime, match[2].replace(/\s/g, ''))
+        source += imageBlock(name, block.caption)
+      } else {
+        source += '#par[' + typstEscape('[Embedded figure omitted: unsupported image data URI] ' + block.caption) + ']\n'
+      }
+    }
+    source += '#v(5pt)\n'
+  }
+  return { source, images }
+}
+
 /** Render a designed, multi-page PDF using the system's complex-script fonts.
  * Canvas text layout delegates Bengali glyph shaping to the Chromium/WebView
  * text stack, while charts, tables, flow diagrams and embedded map images are
  * drawn into the same page surface. PDF pages are high-resolution JPEG layers.
  */
 export async function renderAcademicPdf(title: string, content: string): Promise<Uint8Array> {
+  const { source, images } = buildTypstDocument(title, content)
+  const encoded = await invoke<string>('render_typst_pdf', { source, images })
+  const binary = atob(encoded)
+  const pdf = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) pdf[index] = binary.charCodeAt(index)
+  if (pdf.length < 100 || new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') {
+    throw new Error('Typst returned an invalid PDF document.')
+  }
+  return pdf
+
   if (typeof document === 'undefined' || typeof Image === 'undefined') {
     throw new Error('The Jan PDF renderer requires the desktop WebView canvas runtime.')
   }
