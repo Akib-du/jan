@@ -3,10 +3,12 @@
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::json;
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
+use std::io::Cursor;
 use std::{
     fs,
-    io::Cursor,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -14,8 +16,11 @@ use tauri::{AppHandle, Runtime};
 use uuid::Uuid;
 
 const TYPST_VERSION: &str = "0.15.1";
+#[cfg(windows)]
 const TYPST_URL: &str = "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip";
+#[cfg(windows)]
 const TYPST_SHA256: &str = "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736";
+#[cfg(windows)]
 const MAX_ARCHIVE_BYTES: usize = 40 * 1024 * 1024;
 const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
