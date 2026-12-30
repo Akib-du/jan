@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 15
+  private readonly CURRENT_MIGRATION_VERSION = 16
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -187,6 +187,12 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(15)
     }
 
+    if (currentVersion < 16) {
+      this.log.info('Running migration v16: Use the Enhanced Unicode PDF runtime')
+      await this.migrateTypsastraPdfInstructions()
+      await this.saveMigrationVersion(16)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
@@ -209,9 +215,26 @@ class Assistants implements AssistantService {
     }
   }
 
+  /** Update saved PDF routing without changing user-authored assistant sections. */
+  private async migrateTypsastraPdfInstructions(): Promise<void> {
+    const previous = 'If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine.'
+    const replacement = 'If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine.'
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(previous)) continue
+      assistant.instructions = assistant.instructions.replace(previous, replacement)
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      } catch (error) {
+        this.log.error('Failed to migrate Enhanced Unicode PDF instructions:', error)
+      }
+    }
+  }
+
   /** Update existing assistant instructions to the native vector PDF workflow. */
   private async migrateVectorPdfInstructions(): Promise<void> {
-    const previous = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
+    const previous = 'PDF uses Jan’s optional Typsastra Enhanced Unicode engine (based on Typst 0.15.1) for vector text and logical Unicode extraction. Bengali and mixed Bengali-English use Nirmala UI/Noto Sans Bengali/Vrinda/Arial fallback; preserve the authored Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If the Typsastra engine is missing, explain that its optional approximately 23 MB Windows x64 package is an experimental Apache-2.0 licensed third-party build, not an official Typst binary, and ask permission before calling download_jan_pdf_engine.'
     const replacement = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
