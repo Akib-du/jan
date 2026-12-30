@@ -27,7 +27,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 8
+  private readonly CURRENT_MIGRATION_VERSION = 9
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -141,6 +141,12 @@ class Assistants implements AssistantService {
       this.log.info('Running migration v8: Upgrade academic and Bengali document-generation instructions')
       await this.migrateDocumentDesignInstructions()
       await this.saveMigrationVersion(8)
+    }
+
+    if (currentVersion < 9) {
+      this.log.info('Running migration v9: Enable rich Bengali-capable PDF documents')
+      await this.migrateRichPdfInstructions()
+      await this.saveMigrationVersion(9)
     }
 
     this.log.info(
@@ -436,6 +442,23 @@ Current date: {{current_date}}`
     }
   }
 
+  /** Upgrade saved stock prompts to the richer Bengali-capable PDF renderer. */
+  private async migrateRichPdfInstructions(): Promise<void> {
+    const oldText = 'For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer.'
+    const newText = 'PDF supports Bengali and mixed Bengali-English through the desktop WebView complex-script text shaper and Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. Use Markdown pipe tables for academic tables; use fenced chart JSON blocks (types bar, line, pie) for charts; use fenced flow blocks with steps separated by -> for methodology flowcharts. Embed actual maps, figures, and illustrations as Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs. Do not invent spatial data or claim a map is real when no map image or geographic source is supplied.'
+    try {
+      const assistants = await this.readAssistantsFromDisk()
+      for (const assistant of assistants) {
+        if (!assistant.instructions.includes(oldText)) continue
+        assistant.instructions = assistant.instructions.replace(oldText, newText)
+        const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      }
+    } catch (error) {
+      this.log.error('Failed to upgrade rich PDF instructions:', error)
+    }
+  }
+
   /**
    * Reads only the assistants persisted on disk. May be empty; callers that
    * need a guaranteed assistant use getAssistants (which falls back to the
@@ -520,7 +543,7 @@ When handling user queries:
 
 You have tools to search for and access real-time, up-to-date data. Use them. Search before stating that you can't or don't know.
 
-Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. The current PDF writer supports Latin/English text only; if the requested PDF contains Bangla or other non-Latin text, explain the limitation and offer DOCX instead. Never claim a file was created unless the tool returns a successful saved path.`,
+Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly. For tables, use Markdown pipe tables. For bar, line, or pie charts, provide fenced chart JSON blocks. For methodology flowcharts, use fenced flow blocks with steps separated by ->. Embed actual maps, scientific figures, and illustrations using Markdown images with inline PNG, JPEG, or SVG base64 data URIs. Do not invent spatial data or claim maps are real without a supplied map image or source. Never claim a file was created unless the tool returns a successful saved path.`,
     tools: [
       {
         type: 'retrieval',
