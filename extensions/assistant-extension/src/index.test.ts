@@ -425,17 +425,17 @@ describe('migrations', () => {
 
   it('upgrades saved version-16 PDF prompts to the bundled English-only vector engine', async () => {
     const defaults = await defaultAssistant()
-    const legacy = defaults.instructions.replace(
-      /Before the first PDF generation,[\\s\\S]*?(?= For tables, use Markdown pipe tables\\.)/,
-      'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
-    )
-    seedAssistant('legacy-bundled-pdf', { id: 'legacy-bundled-pdf', instructions: legacy })
+    const legacy = 'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
+    const start = defaults.instructions.indexOf('Before the first PDF generation, call get_jan_pdf_engine_status.')
+    const end = defaults.instructions.indexOf(' For tables, use Markdown pipe tables.', start)
+    const legacyInstruction = defaults.instructions.slice(0, start) + legacy + defaults.instructions.slice(end)
+    seedAssistant('legacy-bundled-pdf', { id: 'legacy-bundled-pdf', instructions: legacyInstruction })
     files.set(VERSION_FILE, '16')
     await activated()
     const migrated = readAssistant('legacy-bundled-pdf').instructions
     expect(migrated).toContain('Jan Vector PDF Engine')
     expect(migrated).toContain('English-only')
-    expect(migrated).toContain('does not download anything from the internet')
+    expect(migrated).toContain('without an internet download')
     expect(migrated).not.toContain('optional approximately 23 MB Windows x64 package')
     expect(files.get(VERSION_FILE)).toBe('18')
   })
@@ -443,7 +443,9 @@ describe('migrations', () => {
   it('upgrades saved version-17 prompts to English-only vector PDF output', async () => {
     const defaults = await defaultAssistant()
     const legacy = "The Windows x64 Jan MSI bundles a patched Typsastra Enhanced Unicode engine (Typst 0.15.1 plus Jan's cluster-preserving text-shaping patch). Before PDF generation, call get_jan_pdf_engine_status. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the already bundled, license-verified engine into Jan's application data folder and does not download anything from the internet. PDFs use vector text and graphics with selectable/searchable logical Unicode text. Preserve Bengali and mixed Bengali-English Unicode exactly."
-    const legacyInstruction = defaults.instructions.replace(/Before the first PDF generation,[\\s\\S]*?(?= For tables, use Markdown pipe tables\\.)/, legacy)
+    const start = defaults.instructions.indexOf('Before the first PDF generation, call get_jan_pdf_engine_status.')
+    const end = defaults.instructions.indexOf(' For tables, use Markdown pipe tables.', start)
+    const legacyInstruction = defaults.instructions.slice(0, start) + legacy + defaults.instructions.slice(end)
     seedAssistant('legacy-v17-pdf', { id: 'legacy-v17-pdf', instructions: legacyInstruction })
     files.set(VERSION_FILE, '17')
     await activated()
