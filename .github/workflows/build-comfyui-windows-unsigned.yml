@@ -209,15 +209,15 @@ jobs:
           import sys
 
           reader = PdfReader(sys.argv[1])
-          pypdf_text = "\\n".join(page.extract_text() or "" for page in reader.pages)
+          pypdf_text = "\n".join(page.extract_text() or "" for page in reader.pages)
           assert len(reader.pages) >= 1
           assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster images"
 
           # pypdf does not apply PDF /ActualText replacements. Validate the
           # searchable text with PDFium, used by Chromium-based PDF viewers.
           document = pdfium.PdfDocument(sys.argv[1])
-          pdfium_text = "\\n".join(page.get_textpage().get_text_range() for page in document)
-          normalized = pdfium_text.replace("\\u200b", "").replace("\\ufeff", "")
+          pdfium_text = "\n".join(page.get_textpage().get_text_range() for page in document)
+          normalized = pdfium_text.replace("\u200b", "").replace("\ufeff", "")
           expected = [
               "Selectable vector text",
               "বাংলা অক্ষর ও যুক্তাক্ষর পরীক্ষা:",
@@ -225,7 +225,7 @@ jobs:
           ]
           for value in expected:
               assert value in normalized, f"PDFium could not extract exact sequence {value!r}: {normalized!r}"
-          assert not any(ord(ch) < 32 and ch not in "\\\\n\\\\r\\\\t" for ch in normalized), repr(normalized)
+          assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in normalized), repr(normalized)
           print("pypdf diagnostic:", repr(pypdf_text))
           print("PDFium extracted:", repr(normalized))
           print("PASS: vector PDF, exact Bengali Unicode in PDFium, and no raster page images")
