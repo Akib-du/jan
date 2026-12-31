@@ -7,7 +7,7 @@ name: Build Jan with native image generation - Windows MSI
 on:
   push:
     branches:
-      - feature/comfyui-image-generation
+      - feature/comfyui-image-generation\n      - feature/python-gis-runtime
     paths:
       - '.github/workflows/build-comfyui-windows-unsigned.yml'
       - 'extensions/assistant-extension/**'
@@ -280,7 +280,7 @@ jobs:
             '--root', $testRoot,
             '--local-package-dir', $cache,
             '--site', 'https://download.osgeo.org/osgeo4w/v2/',
-            '--packages', 'gdal,proj,geos,grass',
+            '--packages', 'gdal,proj,geos,grass,python3-core,python3-gdal,python3-numpy,python3-pandas,python3-scipy,python3-shapely,python3-pyproj,python3-rasterio,python3-geopandas,python3-networkx',
             '--autoaccept',
             '--no-desktop',
             '--no-startmenu'
@@ -368,7 +368,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'OGR GEOS-backed ST_Buffer operation failed' }
           & (Join-Path $testRoot 'bin\projinfo.exe') EPSG:32646
           if ($LASTEXITCODE -ne 0) { throw 'PROJ CRS inspection failed' }
-          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'
+          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'\n          $python = Get-ChildItem -Path (Join-Path $testRoot 'apps') -Filter 'python.exe' -Recurse -File | Select-Object -First 1
+          if (-not $python) { throw 'OSGeo4W Python runtime is missing' }
+          $env:OSGEO4W_ROOT = $testRoot
+          $env:GDAL_DATA = Join-Path $testRoot 'share\\gdal'
+          $env:PROJ_LIB = Join-Path $testRoot 'share\\proj'
+          $env:PATH = (Join-Path $testRoot 'bin') + ';' + $env:PATH
+          @'
+          import geopandas, shapely, rasterio, pyproj, numpy, pandas, scipy, networkx
+          from osgeo import gdal, ogr
+          print('Python', __import__('sys').version)
+          print('GeoPandas', geopandas.__version__, 'Shapely', shapely.__version__)
+          print('Rasterio', rasterio.__version__, 'GDAL', gdal.VersionInfo())
+          print('PyProj', pyproj.__version__, 'NumPy', numpy.__version__, 'Pandas', pandas.__version__)
+          frame = geopandas.GeoDataFrame({'id':[1]}, geometry=[shapely.Point(90,24)], crs='EPSG:4326')
+          projected = frame.to_crs('EPSG:32646')
+          assert projected.geometry.iloc[0].is_valid
+          print('PASS: Python GIS imports, vector reprojection and geometry.')
+          '@ | Set-Content -Path (Join-Path $testRoot 'python-gis-smoke.py') -Encoding utf8
+          & $python.FullName (Join-Path $testRoot 'python-gis-smoke.py')
+          if ($LASTEXITCODE -ne 0) { throw 'OSGeo4W Python GIS smoke test failed' }
 
       - name: Configure unsigned MSI-only build
         shell: bash
