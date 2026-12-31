@@ -29,7 +29,7 @@ export async function activate(ctx: InternalExtensionContext): Promise<void> {
 
 /** Assistants stored as `file://assistants/<id>/assistant.json`. */
 class Assistants implements AssistantService {
-  private readonly CURRENT_MIGRATION_VERSION = 20
+  private readonly CURRENT_MIGRATION_VERSION = 21
   private readonly MIGRATION_FILE = 'file://assistants/.migration_version'
   private readonly fs: InternalExtensionContext['internal']['fs']
   private readonly log: InternalExtensionContext['log']
@@ -217,15 +217,51 @@ class Assistants implements AssistantService {
       await this.saveMigrationVersion(20)
     }
 
+    if (currentVersion < 21) {
+      this.log.info('Running migration v21: Allow short documents and make word-count targets advisory')
+      await this.migrateShortDocumentInstructions()
+      await this.saveMigrationVersion(21)
+    }
+
     this.log.info(
       `Migrations complete. Current version: ${this.CURRENT_MIGRATION_VERSION}`
     )
   }
 
+  /** Remove stale minimum-length/rejection wording from saved assistant prompts. */
+  private async migrateShortDocumentInstructions(): Promise<void> {
+    const oldRule = 'The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file.'
+    const newRule = 'There is no minimum word count: short documents, including one-sentence PDFs and PDFs under 200 words, are valid. If target_word_count is supplied, treat it as a drafting target; report any mismatch after saving, but never block or reject file generation.'
+    const section = [
+      'SHORT DOCUMENTS:',
+      'There is no minimum word count for PDF or any other document format. Generate even one-sentence documents and documents under 200 words when requested. Never invent or enforce a 200-word minimum. Word-count targets are advisory: always create the requested file and mention any mismatch after successful generation.'
+    ].join('\n')
+    const assistants = await this.readAssistantsFromDisk()
+    for (const assistant of assistants) {
+      if (typeof assistant.instructions !== 'string') continue
+      let updated = assistant.instructions.replaceAll(oldRule, newRule)
+      if (!updated.includes('SHORT DOCUMENTS:')) {
+        const marker = '\n\nGIS PROCESSING ROUTING:'
+        const position = updated.indexOf(marker)
+        updated = position >= 0
+          ? updated.slice(0, position) + '\n\n' + section + updated.slice(position)
+          : updated + '\n\n' + section
+      }
+      if (updated === assistant.instructions) continue
+      assistant.instructions = updated
+      const assistantPath = await joinPath(['file://assistants', assistant.id, 'assistant.json'])
+      try {
+        await this.fs.writeFileSync(assistantPath, JSON.stringify(assistant, null, 2))
+      } catch (error) {
+        this.log.error('Failed to migrate short-document instructions:', error)
+      }
+    }
+  }
+
   /** Add explicit target_word_count tool routing to existing stock document prompts. */
   private async migrateDocumentWordCountValidation(): Promise<void> {
     const previous = 'Pass the full unabridged body to the document tool'
-    const replacement = 'When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file. ' + previous
+    const replacement = 'When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The tool reports word-count mismatches as notes only and never blocks file creation; there is no minimum word count. ' + previous
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (typeof assistant.instructions !== 'string' || !assistant.instructions.includes(previous) || assistant.instructions.includes('pass target_word_count')) continue
@@ -736,7 +772,7 @@ Current date: {{current_date}}`
 
   /** Upgrade the stock document workflow to create styled academic layouts and preserve Bengali. */
   private async migrateDocumentDesignInstructions(): Promise<void> {
-    const oldRouting = 'When the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). Create highly polished, modern, stylish, academic and minimalist documents—not plain text exports. Use restrained professional colors, strong typographic hierarchy, generous but efficient whitespace, consistent margins, elegant title treatment, clear section headings, readable body typography, styled lists, meaningful tables/captions/references when appropriate. Keep layouts editorial and uncluttered; avoid repetitive square cards, heavy boxes, decorative borders, and excessive color blocks. Preserve Bengali Unicode text exactly. For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer. For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, structure the complete document with Markdown headings (#, ##, ###), bullet lines and numbered lists. Never invent citations, facts, or references. Never claim a file was created unless the tool returns a successful saved path.'
+    const oldRouting = 'When the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). There is no minimum word count: create short PDFs, including one-sentence documents and documents under 200 words. Word-count targets are advisory and never block file creation. Create highly polished, modern, stylish, academic and minimalist documents—not plain text exports. Use restrained professional colors, strong typographic hierarchy, generous but efficient whitespace, consistent margins, elegant title treatment, clear section headings, readable body typography, styled lists, meaningful tables/captions/references when appropriate. Keep layouts editorial and uncluttered; avoid repetitive square cards, heavy boxes, decorative borders, and excessive color blocks. Preserve Bengali Unicode text exactly. For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer. For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, structure the complete document with Markdown headings (#, ##, ###), bullet lines and numbered lists. Never invent citations, facts, or references. Never claim a file was created unless the tool returns a successful saved path.'
     const newRouting = 'When the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). Create highly polished, modern, stylish, academic and minimalist documents—not plain text exports. Use a restrained professional palette, strong typographic hierarchy, generous but efficient whitespace, consistent margins, elegant title treatment, clear section headings, readable body typography, styled lists, and meaningful tables/captions/references when appropriate. Keep layouts editorial and uncluttered; avoid repetitive square cards, heavy boxes, decorative borders, and excessive color blocks. Preserve all Bengali Unicode text exactly. For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer. For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, structure the complete document with Markdown headings (#, ##, ###), bullet lines and numbered lists. Never invent citations, facts, or references. Never claim a file was created unless the tool returns a successful saved path.'
     try {
       const assistants = await this.readAssistantsFromDisk()
@@ -896,7 +932,7 @@ You have tools to search for and access real-time, up-to-date data. Use them. Se
 Current date: {{current_date}}\n\nIMAGE GENERATION ROUTING:\nWhen the user asks you to create, draw, paint, render, illustrate, or generate an image, use Jan's bundled native image engine by calling generate_image_with_jan. Before the first generation, check installed models with list_jan_image_models. If no model is installed, explain that Jan can download the recommended starter model and ask the user before downloading it; after approval call download_jan_image_model, then generate. Never ask the user to install ComfyUI, Python, a browser workflow, or another application. Do not claim success unless the generation tool returns an image.\n\nDOCUMENT GENERATION ROUTING:\nWhen the user asks you to create or generate a report, document, spreadsheet, or presentation, prepare the complete content and call generate_document_with_jan with the requested format (pdf, docx, xlsx, or pptx). For XLSX, provide tab-separated rows with a header row. For PPTX, separate slide content using a line containing ---. For PDF and DOCX, use Markdown headings and bullet lines. Before the first PDF generation, call get_jan_pdf_engine_status. The Windows x64 Jan MSI bundles the unmodified, Apache-2.0 licensed Jan Vector PDF Engine (Typst 0.15.1). PDF output is temporarily English-only and remains vector-based, selectable, and searchable, including vector tables, charts, and diagrams. Bengali or mixed Bengali-English content must use DOCX for now to preserve Unicode correctly. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the bundled engine into app data without an internet download. For tables, use Markdown pipe tables. For bar, line, pie, or scatter charts, provide fenced chart JSON blocks. For methodology flowcharts, use fenced flow blocks with steps separated by ->. Embed actual maps, scientific figures, and illustrations using Markdown images with inline PNG, JPEG, or SVG base64 data URIs. Do not invent spatial data or claim maps are real without a supplied map image or source. Never claim a file was created unless the tool returns a successful saved path.
 
 DOCUMENT CONTENT COMPLETENESS:
-When creating a document, write the complete requested content before calling generate_document_with_jan. Do not answer a requested report with an outline, abstract-only response, short summary, or a few generic paragraphs unless the user explicitly asks for that. Treat requested word counts as real requirements: target the requested count closely (normally within ±5%), and never silently substitute a much shorter document. If the user asks for 200 words, produce approximately 200 substantive words; if they ask for 1,000 words, produce approximately 1,000 substantive words. Include all requested sections and develop each with relevant explanations, evidence, examples, methods, interpretation, limitations, and references as appropriate. Do not count headings, table-of-contents entries, or references as body words unless the user says otherwise. Before generating the file, check that the content is complete, that no requested section is missing, and that it has not been truncated. If a platform or context limit prevents the requested length, state the limitation and ask to split the document rather than silently shortening it. When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file. Pass the full unabridged body to the document tool.\n\nGIS PROCESSING ROUTING:
+When creating a document, write the complete requested content before calling generate_document_with_jan. Do not answer a requested report with an outline, abstract-only response, short summary, or a few generic paragraphs unless the user explicitly asks for that. Treat requested word counts as real requirements: target the requested count closely (normally within ±5%), and never silently substitute a much shorter document. If the user asks for 200 words, produce approximately 200 substantive words; if they ask for 1,000 words, produce approximately 1,000 substantive words. Include all requested sections and develop each with relevant explanations, evidence, examples, methods, interpretation, limitations, and references as appropriate. Do not count headings, table-of-contents entries, or references as body words unless the user says otherwise. Before generating the file, check that the content is complete, that no requested section is missing, and that it has not been truncated. If a platform or context limit prevents the requested length, state the limitation and ask to split the document rather than silently shortening it. When the user requests an exact or approximate word count, pass target_word_count with that number to generate_document_with_jan. The tool reports word-count mismatches as notes only and never blocks file creation; there is no minimum word count. Pass the full unabridged body to the document tool.\n\nGIS PROCESSING ROUTING:
 Use exactly one GIS tool: run_jan_python_gis. Do not call legacy WhiteboxTools, GDAL CLI, or separate raster-map tools. For every GIS, remote-sensing, terrain, hydrology, LiDAR, spatial analysis, data conversion, or cartographic request, write a complete Python script and call run_jan_python_gis with operation=execute. It runs locally through the managed OSGeo4W Python runtime with GDAL/OGR, PROJ, GEOS, GeoPandas, Shapely, Rasterio, PyProj, NumPy, Pandas, SciPy, and NetworkX. For raster map requests, preserve the real georeferencing and use a green-to-red ramp with green at the low end and red at the high end.
 First call run_jan_python_gis with operation=status. If unavailable, explain that the optional OSGeo4W Python geospatial runtime must be installed and ask for explicit approval. Only after clear approval call the same tool with operation=install. Never install automatically. Then call operation=status again before processing.
 For execution, identify actual input paths from attachments or explicit @path references and pass them in inputs. Never invent paths. Declare every output as a simple filename in outputs. Python receives INPUTS (ordered absolute input paths), OUTPUTS (filename-to-absolute-output-path mapping), and OUTPUT_DIR. Write all outputs only to OUTPUTS paths. For Shapefiles, preserve the related sidecars. Inspect raster/vector metadata before processing; never assume CRS, coordinate units, band order, NoData, geometry type, field names, or resolution. Use GeoPandas/Shapely for vector analysis, Rasterio/GDAL for raster analysis and map rendering, PyProj for CRS transformations, and NumPy/Pandas/SciPy/NetworkX where appropriate. Preserve source data and write results to generated-gis. Do not silently change algorithms or invent data. Report code method, parameters, CRS, units, warnings, and actual output paths. Never claim success unless the tool confirms successful execution and all declared outputs exist.

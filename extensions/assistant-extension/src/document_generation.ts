@@ -286,6 +286,17 @@ async function pdf(ctx: InternalExtensionContext, title: string, content: string
   return base64(await renderAcademicPdf(ctx, title, content))
 }
 
+export function documentWordCountNotice(content: string, targetWordCount?: number): string | undefined {
+  if (targetWordCount === undefined) return undefined
+  const actual = countDocumentWords(content)
+  const minimum = Math.ceil(targetWordCount * 0.95)
+  const maximum = Math.floor(targetWordCount * 1.05)
+  if (actual >= minimum && actual <= maximum) return undefined
+  return 'Word-count note: the document body contains ' + actual + ' words; requested target was ' +
+    targetWordCount + ' (±5% range ' + minimum + '–' + maximum +
+    '). The file was generated anyway. There is no minimum word count.'
+}
+
 async function generateDocument(ctx: InternalExtensionContext, input: unknown): Promise<MCPToolCallResult> {
   const args = parseArgs(input)
   if (!args) {
@@ -293,17 +304,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
     return { error: message, content: [{ type: 'text', text: message }] }
   }
   try {
-    if (args.target_word_count !== undefined) {
-      const actual = countDocumentWords(args.content)
-      const minimum = Math.ceil(args.target_word_count * 0.95)
-      const maximum = Math.floor(args.target_word_count * 1.05)
-      if (actual < minimum || actual > maximum) {
-        const message = 'Document body contains ' + actual + ' words; requested ' +
-          args.target_word_count + ' (acceptable range ' + minimum + '–' + maximum +
-          '). Expand or revise the content before generating the file.'
-        return { error: message, content: [{ type: 'text', text: message }] }
-      }
-    }
+    const wordCountNote = documentWordCountNotice(args.content, args.target_word_count)
     const title = args.title?.trim() || 'Untitled document'
     const filename = safeName(args.filename?.trim() || title, args.format)
     let contentBase64: string
@@ -321,7 +322,7 @@ async function generateDocument(ctx: InternalExtensionContext, input: unknown): 
       case 'pptx': contentBase64 = pptx(title, args.content); break
     }
     const path = await ctx.internal.nativeCommands.invoke<string>('write_generated_document', { filename, contentBase64 })
-    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + (args.format === 'pdf' ? '\nPDF uses vector text and graphics; text is selectable and searchable.' : '') }] }
+    return { error: '', content: [{ type: 'text', text: 'Created ' + filename + ' locally with Jan.\nSaved to: ' + path + (args.format === 'pdf' ? '\nPDF uses vector text and graphics; text is selectable and searchable.' : '') + (wordCountNote ? '\n' + wordCountNote : '') }] }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     ctx.log.error('[Jan Document Generator] failed:', message)
@@ -377,7 +378,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
 
   const tool: MCPTool = {
     name: 'generate_document_with_jan',
-    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. If the user specifies an exact word count, pass target_word_count with that number; the tool checks substantive body words (excluding headings and references) and rejects content outside ±5% so it must be expanded or revised before writing. Retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the native Typst engine creates a vector-first, paginated PDF with selectable/searchable text and vector tables, charts, and flow diagrams. PDF output is temporarily English-only while Bengali Unicode shaping is disabled; use DOCX for Bengali or mixed Bengali-English text to preserve Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If the bundled engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the Windows MSI. Call download_jan_pdf_engine only to copy a valid bundled engine into app data; it does not download from the internet. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
+    description: 'Create publication-quality, modern, minimalist academic PDF, DOCX, XLSX, or PPTX files locally in Jan. Preserve the full supplied document body: never summarize, shorten, omit sections, or replace detailed paragraphs with brief summaries. There is no minimum word count: short documents, including one-sentence PDFs and PDFs under 200 words, are valid. If the user specifies a word-count target, pass target_word_count; the tool reports any mismatch as a note but never blocks or rejects file generation. Retain explanations, evidence, examples, methods, results, limitations, tables, and references supplied in the body. The document tool formats the supplied content and must not silently truncate it. For PDF, use Markdown headings, paragraphs, lists, and pipe tables; the native Typst engine creates a vector-first, paginated PDF with selectable/searchable text and vector tables, charts, and flow diagrams. PDF output is temporarily English-only while Bengali Unicode shaping is disabled; use DOCX for Bengali or mixed Bengali-English text to preserve Unicode exactly. Before the first PDF generation, check get_jan_pdf_engine_status. If the bundled engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the Windows MSI. Call download_jan_pdf_engine only to copy a valid bundled engine into app data; it does not download from the internet. For actual charts, include a fenced chart block with JSON such as ```chart\n{\"type\":\"bar\",\"title\":\"Seasonal change\",\"data\":[{\"label\":\"Rabi\",\"value\":42},{\"label\":\"Kharif-1\",\"value\":68}]}\n```. Supported chart types are bar, line, pie, and scatter. For a methodology diagram or flowchart, use a fenced flow block with a linear chain, for example ```flow\nStudy area -> Data collection -> GIS analysis -> Validation -> Output\n```. To embed an actual map, scientific figure, or illustration, include it as a Markdown image with an inline data URI: ![Map caption](data:image/png;base64,...); use PNG, JPEG, or SVG data URIs and keep the total content below 8 MB. Do not invent spatial data or pretend a map is real: request or use a supplied map image. Avoid repetitive square cards, heavy boxes, ornamental borders, cramped layouts, and excessive color blocks. For DOCX, explicitly set Nirmala UI for complex-script/east-Asian font slots with bn-BD language metadata. For XLSX provide tab-separated rows with a header; for PPTX separate slides with ---.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -385,7 +386,7 @@ export function registerDocumentGenerationTool(ctx: InternalExtensionContext): v
         title: { type: 'string', description: 'Document title.' },
         filename: { type: 'string', description: 'Optional output filename.' },
         content: { type: 'string', description: 'Full, unabridged document body (up to 8 MB, including inline image data); preserve every supplied section and paragraph without summarising or shortening. Use Markdown headings and lists; pipe-delimited Markdown tables; fenced ```chart JSON blocks for bar/line/pie/scatter charts; fenced ```flow blocks for methodology diagrams; and Markdown images with data:image/png, data:image/jpeg, or data:image/svg+xml base64 data URIs for maps, figures, and illustrations. For PDF, provide English text only; use DOCX for Bengali or mixed Bengali-English documents. Cite map/figure sources in captions when supplied.' },
-        target_word_count: { type: 'integer', minimum: 1, maximum: 100000, description: 'Optional exact/approximate target body word count requested by the user. When supplied, generated body must be within ±5%; headings and reference lists are excluded from the count.' },
+        target_word_count: { type: 'integer', minimum: 1, maximum: 100000, description: 'Optional drafting target requested by the user. A mismatch is reported as a note only and never blocks file creation; there is no minimum word count.' },
       },
       required: ['format', 'content'],
     },

@@ -49,9 +49,49 @@ fn safe_output_name(value: &str) -> Result<String, String> {
 #[tauri::command]
 pub fn gis_python_status<R: Runtime>(app_handle: AppHandle<R>) -> Value {
     let root = get_jan_data_folder_path(app_handle).join("gis-engine").join("osgeo4w");
-    match python_runtime(&root) {
-        Ok((python, _)) => json!({"available": true, "python": python.to_string_lossy(), "engine": "OSGeo4W Python", "libraries": ["geopandas","shapely","rasterio","osgeo.gdal","osgeo.ogr","pyproj","numpy","pandas","scipy","networkx"], "outputDirectory": "generated-gis"}),
-        Err(error) => json!({"available": false, "engine": "OSGeo4W Python", "message": error})
+    let (python, _) = match python_runtime(&root) {
+        Ok(runtime) => runtime,
+        Err(error) => return json!({"available": false, "engine": "OSGeo4W Python", "message": error}),
+    };
+    let probe = r#"import os, sys
+root = os.environ['OSGEO4W_ROOT']
+handles = [os.add_dll_directory(os.path.join(root, 'bin'))]
+for candidate in (os.path.join(sys.prefix, 'DLLs'), os.path.join(sys.prefix, 'Library', 'bin')):
+    if os.path.isdir(candidate):
+        handles.append(os.add_dll_directory(candidate))
+import geopandas, shapely, rasterio, pyproj, numpy, pandas, scipy, networkx
+from osgeo import gdal, ogr
+print('Python', sys.version.split()[0])
+print('GeoPandas', geopandas.__version__)
+print('Shapely', shapely.__version__)
+print('Rasterio', rasterio.__version__)
+print('GDAL', gdal.VersionInfo())
+print('PyProj', pyproj.__version__)
+print('NumPy', numpy.__version__)
+print('Pandas', pandas.__version__)
+print('SciPy', scipy.__version__)
+print('NetworkX', networkx.__version__)
+"#;
+    let windows = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+    let output = Command::new(&python)
+        .arg("-c").arg(probe)
+        .current_dir(&root)
+        .env("OSGEO4W_ROOT", &root)
+        .env("GDAL_DATA", root.join("share").join("gdal"))
+        .env("PROJ_DATA", root.join("share").join("proj"))
+        .env("PROJ_LIB", root.join("share").join("proj"))
+        .env("PATH", format!("{};{};{}", root.join("bin").display(), Path::new(&windows).join("System32").display(), windows))
+        .output();
+    match output {
+        Ok(result) if result.status.success() => {
+            let versions = String::from_utf8_lossy(&result.stdout).trim().to_string();
+            json!({"available": true, "python": python.to_string_lossy(), "engine": "OSGeo4W Python", "libraries": ["geopandas","shapely","rasterio","osgeo.gdal","osgeo.ogr","pyproj","numpy","pandas","scipy","networkx"], "versions": versions, "outputDirectory": "generated-gis"})
+        }
+        Ok(result) => {
+            let detail = String::from_utf8_lossy(&result.stderr).trim().to_string();
+            json!({"available": false, "python": python.to_string_lossy(), "engine": "OSGeo4W Python", "message": "Python is installed but one or more required GIS libraries failed to import. Install or repair the Jan GIS engine.", "diagnostics": detail.chars().take(5000).collect::<String>()})
+        }
+        Err(error) => json!({"available": false, "python": python.to_string_lossy(), "engine": "OSGeo4W Python", "message": format!("Could not verify the Python GIS runtime: {error}")})
     }
 }
 

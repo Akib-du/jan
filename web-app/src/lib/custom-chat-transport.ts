@@ -1198,6 +1198,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
           'download_jan_image_model',
           'get_jan_image_engine_status',
           'generate_document_with_jan',
+          'run_jan_python_gis',
         ])
         const internalTools = await this.serviceHub.rag().getTools()
         for (const tool of internalTools) {
