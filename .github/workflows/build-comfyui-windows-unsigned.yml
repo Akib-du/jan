@@ -378,16 +378,28 @@ jobs:
           $env:PROJ_LIB = Join-Path $testRoot 'share\\proj'
           $env:PATH = (Join-Path $testRoot 'bin') + ';' + $env:PATH
           @'
+          import os, sys
+          # Python 3.8+ does not reliably resolve native extension DLLs from PATH.
+          # Keep OSGeo4W's GDAL/PROJ/GEOS DLL directory registered for the process.
+          _dll_handles = [os.add_dll_directory(os.path.join(os.environ['OSGEO4W_ROOT'], 'bin'))]
+          for _candidate in (os.path.join(sys.prefix, 'DLLs'), os.path.join(sys.prefix, 'Library', 'bin')):
+              if os.path.isdir(_candidate):
+                  _dll_handles.append(os.add_dll_directory(_candidate))
           import geopandas, shapely, rasterio, pyproj, numpy, pandas, scipy, networkx
           from osgeo import gdal, ogr
-          print('Python', __import__('sys').version)
+          print('Python', sys.version)
           print('GeoPandas', geopandas.__version__, 'Shapely', shapely.__version__)
           print('Rasterio', rasterio.__version__, 'GDAL', gdal.VersionInfo())
           print('PyProj', pyproj.__version__, 'NumPy', numpy.__version__, 'Pandas', pandas.__version__)
           frame = geopandas.GeoDataFrame({'id':[1]}, geometry=[shapely.Point(90,24)], crs='EPSG:4326')
           projected = frame.to_crs('EPSG:32646')
           assert projected.geometry.iloc[0].is_valid
-          print('PASS: Python GIS imports, vector reprojection and geometry.')
+          raster_path = os.path.join(os.environ['RUNNER_TEMP'], 'python-rasterio-smoke.tif')
+          with rasterio.open(raster_path, 'w', driver='GTiff', width=2, height=2, count=1, dtype='uint8', crs='EPSG:32646', transform=rasterio.transform.from_origin(500000, 2700000, 10, 10)) as dst:
+              dst.write(numpy.array([[1, 2], [3, 4]], dtype='uint8'), 1)
+          with rasterio.open(raster_path) as src:
+              assert src.read(1).tolist() == [[1, 2], [3, 4]]
+          print('PASS: Python GIS imports, vector reprojection, geometry and Rasterio GeoTIFF read/write.')
           '@ | Set-Content -Path (Join-Path $testRoot 'python-gis-smoke.py') -Encoding utf8
           & $python.FullName (Join-Path $testRoot 'python-gis-smoke.py')
           if ($LASTEXITCODE -ne 0) { throw 'OSGeo4W Python GIS smoke test failed' }
