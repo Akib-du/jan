@@ -331,7 +331,7 @@ describe('migrations', () => {
     expect(readAssistant('legacy-pdf').instructions).toContain('Jan Vector PDF Engine')
     expect(readAssistant('legacy-pdf').instructions).toContain('English-only')
     expect(readAssistant('legacy-pdf').instructions).not.toContain('desktop WebView complex-script text shaper')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
@@ -341,9 +341,9 @@ describe('migrations', () => {
     files.set(VERSION_FILE, '9')
     await activated()
     expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
-    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
-    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_native_tool')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_python_gis')
+    expect(readAssistant('legacy-gis').instructions).not.toContain('run_jan_gis_native_tool')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('adds document length and completeness rules to version-11 stock prompts', async () => {
@@ -353,7 +353,7 @@ describe('migrations', () => {
     await activated()
     expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
     expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('upgrades saved version-12 GIS prompts to the managed GDAL/OGR/PROJ engine', async () => {
@@ -370,11 +370,11 @@ describe('migrations', () => {
     files.set(VERSION_FILE, '12')
     await activated()
     const migrated = readAssistant('legacy-native-gis').instructions
-    expect(migrated).toContain('get_jan_gis_native_engine_status')
-    expect(migrated).toContain('run_jan_gis_native_tool')
+    expect(migrated).toContain('run_jan_python_gis')
+    expect(migrated).toContain('GeoPandas/Shapely')
     expect(migrated).toContain('GDAL/OGR, PROJ, GEOS')
     expect(migrated).not.toContain('approximately 15 MB')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('adds native raster thematic map routing to saved version-18 GIS prompts', async () => {
@@ -387,9 +387,9 @@ describe('migrations', () => {
     files.set(VERSION_FILE, '18')
     await activated()
     const migrated = readAssistant('legacy-raster-map').instructions
-    expect(migrated).toContain('create_jan_raster_thematic_map')
-    expect(migrated).toContain('green → light green → yellow → orange → red')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(migrated).toContain('run_jan_python_gis')
+    expect(migrated).toContain('green at the low end and red at the high end')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('upgrades saved version-13 PDF prompts to the English-only vector engine', async () => {
@@ -405,7 +405,7 @@ describe('migrations', () => {
     expect(migrated).toContain('vector-based, selectable, and searchable')
     expect(migrated).toContain('English-only')
     expect(migrated).not.toContain('desktop WebView complex-script shaping')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('adds target word-count validation to version-14 document prompts', async () => {
@@ -420,7 +420,7 @@ describe('migrations', () => {
     const migrated = readAssistant('legacy-word-count').instructions
     expect(migrated).toContain('pass target_word_count')
     expect(migrated).toContain('excluding headings and references')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('upgrades saved version-15 PDF prompts to the English-only vector engine', async () => {
@@ -434,7 +434,7 @@ describe('migrations', () => {
     expect(migrated).toContain('Jan Vector PDF Engine')
     expect(migrated).toContain('English-only')
     expect(migrated).not.toContain('optional official runtime')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('upgrades saved version-16 PDF prompts to the bundled English-only vector engine', async () => {
@@ -451,7 +451,7 @@ describe('migrations', () => {
     expect(migrated).toContain('English-only')
     expect(migrated).toContain('without an internet download')
     expect(migrated).not.toContain('optional approximately 23 MB Windows x64 package')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('upgrades saved version-17 prompts to English-only vector PDF output', async () => {
@@ -468,7 +468,7 @@ describe('migrations', () => {
     expect(migrated).toContain('English-only')
     expect(migrated).toContain('Bengali or mixed Bengali-English content must use DOCX')
     expect(migrated).not.toContain('cluster-preserving text-shaping patch')
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('does not re-run migrations when already at the current version', async () => {
@@ -488,6 +488,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 })
