@@ -24,6 +24,9 @@ mod gis_processing;
 mod gis_native;
 
 #[cfg(not(feature = "cli"))]
+mod gis_python;
+
+#[cfg(not(feature = "cli"))]
 mod typst_pdf;
 
 #[cfg(not(feature = "cli"))]
@@ -90,7 +93,9 @@ macro_rules! invoke_commands_with_extras {
         gis_native::install_gis_native_engine,
         gis_native::list_gis_native_tools,
         gis_native::run_gis_native_tool,
-        gis_native::render_raster_thematic_map,\n        gis_python::gis_python_status,\n        gis_python::run_gis_python,
+        gis_native::render_raster_thematic_map,
+        gis_python::gis_python_status,
+        gis_python::run_gis_python,\n        gis_python::gis_python_status,\n        gis_python::run_gis_python,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
