@@ -95,7 +95,7 @@ macro_rules! invoke_commands_with_extras {
         gis_native::run_gis_native_tool,
         gis_native::render_raster_thematic_map,
         gis_python::gis_python_status,
-        gis_python::run_gis_python,\n        gis_python::gis_python_status,\n        gis_python::run_gis_python,
+        gis_python::run_gis_python,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,
