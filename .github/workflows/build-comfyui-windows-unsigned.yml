@@ -7,7 +7,8 @@ name: Build Jan with native image generation - Windows MSI
 on:
   push:
     branches:
-      - feature/comfyui-image-generation\n      - feature/python-gis-runtime
+      - feature/comfyui-image-generation
+      - feature/python-gis-runtime
     paths:
       - '.github/workflows/build-comfyui-windows-unsigned.yml'
       - 'extensions/assistant-extension/**'
@@ -368,7 +369,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'OGR GEOS-backed ST_Buffer operation failed' }
           & (Join-Path $testRoot 'bin\projinfo.exe') EPSG:32646
           if ($LASTEXITCODE -ne 0) { throw 'PROJ CRS inspection failed' }
-          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'\n          $python = Get-ChildItem -Path (Join-Path $testRoot 'apps') -Filter 'python.exe' -Recurse -File | Select-Object -First 1
+          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'
+          $python = Get-ChildItem -Path (Join-Path $testRoot 'apps') -Filter 'python.exe' -Recurse -File | Select-Object -First 1
           if (-not $python) { throw 'OSGeo4W Python runtime is missing' }
           $env:OSGEO4W_ROOT = $testRoot
           $env:GDAL_DATA = Join-Path $testRoot 'share\\gdal'
