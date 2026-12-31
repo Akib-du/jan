@@ -228,7 +228,7 @@ class Assistants implements AssistantService {
     )
   }
 
-  /** Remove stale minimum-length/rejection wording from saved assistant prompts. */
+  /** Remove legacy short-document rejection wording without changing custom prompts. */
   private async migrateShortDocumentInstructions(): Promise<void> {
     const oldRule = 'The document tool checks substantive body words (excluding headings and references) and rejects content outside ±5%, so expand or revise the content before generating the file.'
     const newRule = 'There is no minimum word count: short documents, including one-sentence PDFs and PDFs under 200 words, are valid. If target_word_count is supplied, treat it as a drafting target; report any mismatch after saving, but never block or reject file generation.'
@@ -239,6 +239,9 @@ class Assistants implements AssistantService {
     const assistants = await this.readAssistantsFromDisk()
     for (const assistant of assistants) {
       if (typeof assistant.instructions !== 'string') continue
+      // Only touch prompts that contain the exact legacy hard-rejection rule.
+      // This prevents migration from appending Jan defaults to user-authored prompts.
+      if (!assistant.instructions.includes(oldRule)) continue
       let updated = assistant.instructions.replaceAll(oldRule, newRule)
       if (!updated.includes('SHORT DOCUMENTS:')) {
         const marker = '\n\nGIS PROCESSING ROUTING:'
