@@ -12,6 +12,21 @@ compile_error!(
 pub mod core;
 
 #[cfg(not(feature = "cli"))]
+mod image_generation;
+
+#[cfg(not(feature = "cli"))]
+mod document_generation;
+
+#[cfg(not(feature = "cli"))]
+mod gis_processing;
+
+#[cfg(not(feature = "cli"))]
+mod gis_native;
+
+#[cfg(not(feature = "cli"))]
+mod typst_pdf;
+
+#[cfg(not(feature = "cli"))]
 use core::{
     app::commands::get_jan_data_folder_path,
     downloads::models::DownloadManagerState,
@@ -53,6 +68,29 @@ macro_rules! invoke_commands_with_extras {
         core::filesystem::commands::open_dialog,
         core::filesystem::commands::save_dialog,
         core::filesystem::asset_scope::asset_scope_allow_folder,
+        // Native, bundled image-generation engine and in-app model manager.
+        image_generation::image_engine_status,
+        image_generation::list_image_models,
+        image_generation::download_image_model,
+        image_generation::generate_image,
+        // Native local document generator file writer.
+        document_generation::write_generated_document,
+        // Optional pinned Typst runtime for vector, searchable PDF generation.
+        typst_pdf::typst_engine_status,
+        typst_pdf::download_typst_engine,
+        typst_pdf::render_typst_pdf,
+        // Jan-managed, on-demand GIS processing engine (WhiteboxTools).
+        gis_processing::gis_engine_status,
+        gis_processing::download_gis_engine,
+        gis_processing::list_gis_tools,
+        gis_processing::gis_tool_help,
+        gis_processing::run_gis_tool,
+        // Managed OSGeo4W GIS engine: GDAL/OGR, PROJ, GEOS and GRASS.
+        gis_native::gis_native_status,
+        gis_native::install_gis_native_engine,
+        gis_native::list_gis_native_tools,
+        gis_native::run_gis_native_tool,
+        gis_native::render_raster_thematic_map,
         // App configuration commands
         core::app::commands::get_app_configurations,
         core::app::commands::get_user_home_path,

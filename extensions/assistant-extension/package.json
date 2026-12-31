@@ -10,7 +10,22 @@
     "publisher": "Jan",
     "apiVersion": "^1.0.0",
     "main": "dist/index.js",
-    "permissions": []
+    "permissions": [],
+    "contributes": {
+      "settings": [
+        {
+          "key": "image_default_model",
+          "title": "Default Image Generation Model",
+          "description": "Optional exact image-model filename in Jan's image-models folder. Supports SD 1.5 and the FLUX.1-schnell component set.",
+          "control": {
+            "type": "input",
+            "inputType": "text",
+            "default": "",
+            "placeholder": "flux1-schnell-Q2_K.gguf"
+          }
+        }
+      ]
+    }
   },
   "author": "Jan <service@jan.ai>",
   "license": "Apache-2.0",
@@ -28,6 +43,7 @@
     "vitest": "3.2.7"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.8.0",
     "@janhq/core": "workspace:*"
   },
   "files": [

@@ -17,6 +17,7 @@ import {
 } from '@janhq/extension-api'
 import { CancellationTokenSource } from '@janhq/extension-runtime'
 import { z } from 'zod'
+import { convertFileSrc } from '@tauri-apps/api/core'
 import {
   appSettings,
   createInternalToolRegistry,
@@ -25,6 +26,7 @@ import {
   EngineManager,
   fs,
   type InternalToolRegistry,
+  type JanNativeCommand,
   type ServiceRegistry,
 } from '@janhq/core'
 import { toast } from 'sonner'
@@ -609,6 +611,11 @@ export class ExtensionHost {
           engines: { register: (engine) => EngineManager.instance().register(engine) },
           tools: this.internalTools,
           loopbackFetch,
+          nativeCommands: {
+            invoke: <T>(command: JanNativeCommand, args?: Record<string, unknown>) =>
+              getServiceHub().core().invoke<T>(command, args ?? {}),
+            convertFileSrc,
+          },
         }
       )
       await entry.module.activate(entry.ctx)

@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 const h = vi.hoisted(() => ({
   disabled: [] as string[],
   extensionTools: [] as unknown[],
+  ragTools: [] as unknown[],
 }))
 
 vi.mock('@/hooks/useAppState', () => ({
@@ -27,7 +28,7 @@ vi.mock('@/hooks/useServiceHub', () => ({
     getState: () => ({
       serviceHub: {
         mcp: () => ({ getTools: async () => [] }),
-        rag: () => ({ getTools: async () => [] }),
+        rag: () => ({ getTools: async () => h.ragTools }),
       },
     }),
   },
@@ -96,6 +97,7 @@ const extensionModel = (capabilities?: ModelCapability[]) =>
 describe('extension tools in the chat transport', () => {
   beforeEach(() => {
     h.disabled = []
+    h.ragTools = []
     h.extensionTools = [
       {
         wireName: 'x_acme_one__echo',
@@ -114,6 +116,32 @@ describe('extension tools in the chat transport', () => {
     const tools = transport.getTools()
     expect(Object.keys(tools)).toEqual(['x_acme_one__echo'])
     expect(tools.x_acme_one__echo.description).toBe('Echo the input')
+  })
+
+  it('offers Jan native image and document tools even when no documents are attached', async () => {
+    const nativeToolNames = [
+      'generate_image_with_jan',
+      'list_jan_image_models',
+      'download_jan_image_model',
+      'get_jan_image_engine_status',
+      'generate_document_with_jan',
+    ]
+    h.ragTools = nativeToolNames.map((name) => ({
+      name,
+      description: 'Native tool: ' + name,
+      inputSchema: {
+        type: 'object',
+        properties: { prompt: { type: 'string' } },
+      },
+      server: 'rag-internal',
+    }))
+    const transport = new CustomChatTransport('', 'thread-1')
+    await transport.refreshTools()
+    const tools = transport.getTools()
+    for (const name of nativeToolNames) {
+      expect(tools).toHaveProperty(name)
+      expect(tools[name].description).toBe('Native tool: ' + name)
+    }
   })
 
   it('offers tools to an extension provider model that declares them', async () => {

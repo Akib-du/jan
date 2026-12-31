@@ -23,6 +23,7 @@ export const route = {
     web_search: '/settings/web-search',
     cowork: '/settings/cowork',
     hardware: '/settings/hardware',
+    image_models: '/settings/image-models',
     assistant: '/settings/assistant',
     claude_code: '/settings/claude-code',
   },

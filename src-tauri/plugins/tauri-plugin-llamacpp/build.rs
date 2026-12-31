@@ -298,6 +298,7 @@ mod engine {
         // here even when the archives come prebuilt, so it cannot drift from
         // the crate.
         let src = source_dir();
+        patch_windows_prefetch_pointer_arithmetic(&src);
 
         // Prebuilt path: a matrix job compiled both stages once and published
         // them, so the app build only links. No network, no cmake, no nvcc.
@@ -1069,8 +1070,71 @@ mod engine {
         vendored
     }
 
+    /// llama.cpp b12359's x86 quantization kernel passes block-typed pointers
+    /// to _mm_prefetch, whose C signature takes a byte pointer. Besides being
+    /// rejected by current Clang, the original pointer arithmetic scales the
+    /// offset by sizeof(block) twice. Cast to const char * before adding the
+    /// byte offset so the prefetch targets the intended next block.
+    ///
+    /// Keep this compatibility patch scoped to the pinned vendored source on
+    /// Windows. A contributor-supplied JAN_LLAMA_CPP_DIR is never modified.
+    /// The replacements are exact and idempotent; an unexpected upstream
+    /// source change fails loudly rather than silently patching the wrong code.
+    fn patch_windows_prefetch_pointer_arithmetic(src: &Path) {
+        if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
+            || env::var_os("JAN_LLAMA_CPP_DIR").is_some()
+        {
+            return;
+        }
+
+        let path = src.join("ggml/src/ggml-cpu/arch/x86/quants.c");
+        let original = fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
+        let fixes = [
+            (
+                "_mm_prefetch(&x[ib] + sizeof(block_q4_0), _MM_HINT_T0);",
+                "_mm_prefetch((const char *)&x[ib] + sizeof(block_q4_0), _MM_HINT_T0);",
+            ),
+            (
+                "_mm_prefetch(&y[ib] + sizeof(block_q8_0), _MM_HINT_T0);",
+                "_mm_prefetch((const char *)&y[ib] + sizeof(block_q8_0), _MM_HINT_T0);",
+            ),
+            (
+                "_mm_prefetch(&x[ib] + 2 * sizeof(block_q4_0), _MM_HINT_T0);",
+                "_mm_prefetch((const char *)&x[ib] + 2 * sizeof(block_q4_0), _MM_HINT_T0);",
+            ),
+            (
+                "_mm_prefetch(&y[ib] + 2 * sizeof(block_q8_0), _MM_HINT_T0);",
+                "_mm_prefetch((const char *)&y[ib] + 2 * sizeof(block_q8_0), _MM_HINT_T0);",
+            ),
+        ];
+
+        let mut patched = original.clone();
+        for (before, after) in fixes {
+            let old_count = patched.matches(before).count();
+            let fixed_count = patched.matches(after).count();
+            match (old_count, fixed_count) {
+                (1, 0) => patched = patched.replacen(before, after, 1),
+                (0, 1) => {} // Already patched by an earlier build-script run.
+                _ => panic!(
+                    "{}: expected exactly one upstream prefetch expression ({before:?}) \\
+                     or its fixed form; found {old_count} original and {fixed_count} fixed",
+                    path.display()
+                ),
+            }
+        }
+
+        if patched != original {
+            fs::write(&path, patched)
+                .unwrap_or_else(|e| panic!("patching {}: {e}", path.display()));
+            println!("cargo:warning=Applied the Windows ggml prefetch pointer fix to llama.cpp b12359");
+        }
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+
     /// The shim is compiled with `cc` rather than added to llama.cpp's cmake
-    /// tree so the vendored source stays untouched and bisectable.
+    /// tree. The only upstream edit is the narrow Windows prefetch correction
+    /// above; Jan's shim remains a separate translation unit.
     /// `generated_include` is where llama.cpp's generated headers live: the
     /// cmake build dir normally, or the prebuilt bundle's include/.
     fn compile_shim(src: &Path, generated_include: &Path) -> PathBuf {

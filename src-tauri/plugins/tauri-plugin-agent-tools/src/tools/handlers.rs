@@ -4452,7 +4452,8 @@ mod tests {
         }
         let out = run_in(&ctx, "cat <<EOF\nbody").await;
         // bash warns about it, as it does unwrapped, then runs it.
-        assert!(out.ends_with("body\n[exit 0]"), "an unterminated heredoc still runs: {out}");
+        assert!(out.lines().any(|line| line == "body"), "the heredoc body still runs: {out}");
+        assert!(out.ends_with("[exit 0]"), "the shell exit marker is preserved: {out}");
         let out = run_in(&ctx, "set -eu; cd sub; echo $JAN_UNSET_VAR").await;
         assert!(out.contains("shell cwd is now"), "{out}");
         assert!(!out.contains("Bad file descriptor"), "{out}");

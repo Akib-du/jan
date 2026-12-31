@@ -1187,6 +1187,36 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
         }
       }
 
+      // Jan's native image and document tools are general chat capabilities,
+      // not document/RAG-only tools. The internal registry also contains
+      // retrieval tools, so expose only this explicit allowlist outside the
+      // has-documents gate above.
+      try {
+        const generalChatInternalToolNames = new Set([
+          'generate_image_with_jan',
+          'list_jan_image_models',
+          'download_jan_image_model',
+          'get_jan_image_engine_status',
+          'generate_document_with_jan',
+        ])
+        const internalTools = await this.serviceHub.rag().getTools()
+        for (const tool of internalTools) {
+          if (!generalChatInternalToolNames.has(tool.name)) continue
+          const serverName = (tool as { server?: string }).server || 'rag-internal'
+          if (isToolDisabled(serverName, tool.name)) continue
+          toolsRecord[tool.name] = {
+            description: tool.description,
+            inputSchema: jsonSchema(
+              normalizeToolInputSchema(
+                tool.inputSchema as Record<string, unknown>
+              )
+            ),
+          } as Tool
+        }
+      } catch (error) {
+        console.warn('Failed to load Jan native image/document tools:', error)
+      }
+
       // Load MCP tools — route through the orchestrator when available so only
       // relevant servers are queried instead of all of them.
       try {

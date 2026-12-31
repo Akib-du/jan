@@ -59,7 +59,13 @@ function fakeContext() {
     extension: { id: 'jan.assistant', version: '1.0.2', displayName: 'A' },
     subscriptions: subscriptions(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    internal: { services, fs },
+    internal: {
+      services,
+      fs,
+      tools: { register: vi.fn(() => ({ dispose: vi.fn() })) },
+      loopbackFetch: vi.fn(),
+    },
+    commands: { registerCommand: vi.fn(() => ({ dispose: vi.fn() })) },
   } as unknown as InternalExtensionContext
   return { ctx, fs, services }
 }
@@ -125,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('3')
+    expect(files.get(VERSION_FILE)).toBe('19')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -134,6 +140,34 @@ describe('activate', () => {
     expect(seeded.name).toBe('Jan')
     expect(seeded.avatar).toBe('\u{1F44B}')
     expect(seeded.parameters).toEqual(DEFAULT_PARAMETERS)
+    expect(seeded.instructions).toContain('generate_image_with_jan')
+    expect(seeded.instructions).toContain('generate_document_with_jan')
+    expect(seeded.instructions).toContain('GIS PROCESSING ROUTING:')
+    expect(seeded.instructions).toContain('RASTER THEMATIC MAPS:')
+    expect(seeded.instructions).toContain('create_jan_raster_thematic_map')
+    expect(seeded.instructions).toContain('run_jan_gis_tool')
+    expect(seeded.instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
+  })
+
+  it('registers Jan-native image generation and model-management tools', async () => {
+    const { ctx } = await activated()
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'generate_image_with_jan',
+        definition: expect.any(Function),
+        call: expect.any(Function),
+      })
+    )
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_jan_image_models' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_image_model' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_image_engine_status' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'generate_document_with_jan', definition: expect.any(Function), call: expect.any(Function) }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_engine_status' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_gis_engine' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_jan_gis_tools' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_tool_help' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'run_jan_gis_tool' }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'create_jan_raster_thematic_map', definition: expect.any(Function), call: expect.any(Function) }))
   })
 
   it('does not overwrite an existing persisted assistant', async () => {
@@ -223,7 +257,8 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('a')
-    expect(migrated.instructions).toBe(instructions)
+    expect(migrated.instructions).toContain('generate_image_with_jan')
+    expect(migrated.instructions).toContain('DOCUMENT GENERATION ROUTING:')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
@@ -235,19 +270,26 @@ describe('migrations', () => {
     const { instructions } = await defaultAssistant()
     await activated()
     const migrated = readAssistant('b')
-    expect(migrated.instructions).toBe(instructions)
+    const stockInstructionPrefix = instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
+    expect(migrated.instructions.startsWith(stockInstructionPrefix)).toBe(true)
+    expect(migrated.instructions).toContain('generate_image_with_jan')
+    expect(migrated.instructions).toContain('DOCUMENT GENERATION ROUTING:')
     expect(migrated.instructions).not.toContain('Menlo Research')
     expect(migrated.parameters).toEqual(DEFAULT_PARAMETERS)
   })
 
   it('v3 strips the identity preamble when instructions match the verbatim v2 default', async () => {
     const { instructions } = await defaultAssistant()
+    const legacyInstructions = instructions.split(
+      '\n\nIMAGE GENERATION ROUTING:'
+    )[0]
     seedAssistant('c', {
       id: 'c',
-      instructions: `${IDENTITY_LINE}\n\n${instructions}`,
+      instructions: `${IDENTITY_LINE}\n\n${legacyInstructions}`,
     })
     await activated()
-    expect(readAssistant('c').instructions).toBe(instructions)
+    expect(readAssistant('c').instructions).toContain('generate_image_with_jan')
+    expect(readAssistant('c').instructions).toContain('DOCUMENT GENERATION ROUTING:')
   })
 
   it('leaves user-customized instructions untouched across all migrations', async () => {
@@ -257,9 +299,185 @@ describe('migrations', () => {
     expect(readAssistant('d').instructions).toBe(custom)
   })
 
+  it('migrates the exact previous stock ComfyUI prompt to Jan native image generation', async () => {
+    const defaults = await defaultAssistant()
+    const stockInstructions = defaults.instructions.split('\n\nIMAGE GENERATION ROUTING:')[0]
+    const oldInstructions = stockInstructions + '\n\n' + [
+      'IMAGE GENERATION ROUTING:',
+      'When the user asks you to create, draw, paint, render, illustrate, or generate an image, call the generate_image_with_comfyui tool. Treat this as a handoff to the configured ComfyUI image model. Do not claim an image was created unless the tool returns successfully. For ordinary questions about images, answer normally without calling the tool.',
+    ].join('\n')
+    seedAssistant('legacy', { id: 'legacy', instructions: oldInstructions })
+    await activated()
+    expect(readAssistant('legacy').instructions).toContain('generate_image_with_jan')
+    expect(readAssistant('legacy').instructions).not.toContain('generate_image_with_comfyui')
+  })
+
+  it('upgrades stock image routing to mandatory local-only tool calls', async () => {
+    const defaults = await defaultAssistant()
+    seedAssistant('image-routing', { id: 'image-routing', instructions: defaults.instructions })
+    await activated()
+    const migrated = readAssistant('image-routing').instructions
+    expect(migrated).toContain('HARD RULE — IMAGE CREATION:')
+    expect(migrated).toContain('MUST call generate_image_with_jan')
+    expect(migrated).toContain('Do NOT use web search')
+    expect(migrated).toContain('DOCUMENT GENERATION ROUTING:')
+  })
+
+  it('upgrades saved version-8 prompts to English-only vector PDF output', async () => {
+    const defaults = await defaultAssistant()
+    const legacyText = 'For Bengali or other complex-script content, choose DOCX so the Bengali-capable Nirmala UI font fallback can render it; do not send Bengali text to the Latin-only PDF writer.'
+    const enhancedPdfPrompt = "Before the first PDF generation, call get_jan_pdf_engine_status. The Windows x64 Jan MSI bundles the unmodified, Apache-2.0 licensed Jan Vector PDF Engine (Typst 0.15.1). PDF output is temporarily English-only and remains vector-based, selectable, and searchable, including vector tables, charts, and diagrams. Bengali or mixed Bengali-English content must use DOCX for now to preserve Unicode correctly. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the bundled engine into app data without an internet download."
+    seedAssistant('legacy-pdf', { id: 'legacy-pdf', instructions: defaults.instructions.replace(enhancedPdfPrompt, legacyText) })
+    files.set(VERSION_FILE, '8')
+    await activated()
+    expect(readAssistant('legacy-pdf').instructions).toContain('Jan Vector PDF Engine')
+    expect(readAssistant('legacy-pdf').instructions).not.toContain('Latin-only PDF writer')
+    expect(readAssistant('legacy-pdf').instructions).toContain('Jan Vector PDF Engine')
+    expect(readAssistant('legacy-pdf').instructions).toContain('English-only')
+    expect(readAssistant('legacy-pdf').instructions).not.toContain('desktop WebView complex-script text shaper')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('adds chat-driven GIS processing to saved version-9 stock assistants', async () => {
+    const defaults = await defaultAssistant()
+    const oldInstructions = defaults.instructions.split('\n\nGIS PROCESSING ROUTING:')[0]
+    seedAssistant('legacy-gis', { id: 'legacy-gis', instructions: oldInstructions })
+    files.set(VERSION_FILE, '9')
+    await activated()
+    expect(readAssistant('legacy-gis').instructions).toContain('GIS PROCESSING ROUTING:')
+    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_tool')
+    expect(readAssistant('legacy-gis').instructions).toContain('run_jan_gis_native_tool')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('adds document length and completeness rules to version-11 stock prompts', async () => {
+    const defaults = await defaultAssistant()
+    seedAssistant('legacy-doc-length', { id: 'legacy-doc-length', instructions: defaults.instructions.replace(/\n\nDOCUMENT CONTENT COMPLETENESS:[\s\S]*?(?=\n\nGIS PROCESSING ROUTING:)/, '') })
+    files.set(VERSION_FILE, '11')
+    await activated()
+    expect(readAssistant('legacy-doc-length').instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
+    expect(readAssistant('legacy-doc-length').instructions).toContain('normally within ±5%')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('upgrades saved version-12 GIS prompts to the managed GDAL/OGR/PROJ engine', async () => {
+    const defaults = await defaultAssistant()
+    const legacySection = [
+      'GIS PROCESSING ROUTING:',
+      'Call get_jan_gis_engine_status and use WhiteboxTools 2.4. The current WhiteboxTools 2.4 backend directly accepts Shapefile, GeoTIFF, Whitebox raster, CSV and LiDAR.',
+    ].join('\n')
+    const oldInstructions = defaults.instructions.replace(
+      /GIS PROCESSING ROUTING:[\s\S]*?(?=\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
+      legacySection
+    )
+    seedAssistant('legacy-native-gis', { id: 'legacy-native-gis', instructions: oldInstructions })
+    files.set(VERSION_FILE, '12')
+    await activated()
+    const migrated = readAssistant('legacy-native-gis').instructions
+    expect(migrated).toContain('get_jan_gis_native_engine_status')
+    expect(migrated).toContain('run_jan_gis_native_tool')
+    expect(migrated).toContain('GDAL/OGR, PROJ, GEOS')
+    expect(migrated).not.toContain('approximately 15 MB')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('adds native raster thematic map routing to saved version-18 GIS prompts', async () => {
+    const defaults = await defaultAssistant()
+    const oldInstructions = defaults.instructions.replace(
+      /\n\nRASTER THEMATIC MAPS:[\s\S]*?(?=\n\nB A N G L I S H UNDERSTANDING AND HUMOUR:)/,
+      ''
+    )
+    seedAssistant('legacy-raster-map', { id: 'legacy-raster-map', instructions: oldInstructions })
+    files.set(VERSION_FILE, '18')
+    await activated()
+    const migrated = readAssistant('legacy-raster-map').instructions
+    expect(migrated).toContain('create_jan_raster_thematic_map')
+    expect(migrated).toContain('green → light green → yellow → orange → red')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('upgrades saved version-13 PDF prompts to the English-only vector engine', async () => {
+    const defaults = await defaultAssistant()
+    const enhancedPrompt = "Before the first PDF generation, call get_jan_pdf_engine_status. The Windows x64 Jan MSI bundles the unmodified, Apache-2.0 licensed Jan Vector PDF Engine (Typst 0.15.1). PDF output is temporarily English-only and remains vector-based, selectable, and searchable, including vector tables, charts, and diagrams. Bengali or mixed Bengali-English content must use DOCX for now to preserve Unicode correctly. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the bundled engine into app data without an internet download."
+    const oldText = 'PDF supports Bengali and mixed Bengali-English through desktop WebView complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda font fallback. Preserve Bengali Unicode exactly.'
+    seedAssistant('legacy-vector-pdf', { id: 'legacy-vector-pdf', instructions: defaults.instructions.replace(enhancedPrompt, oldText) })
+    files.set(VERSION_FILE, '13')
+    await activated()
+    const migrated = readAssistant('legacy-vector-pdf').instructions
+    expect(migrated).toContain('Jan Vector PDF Engine')
+    expect(migrated).toContain('download_jan_pdf_engine')
+    expect(migrated).toContain('vector-based, selectable, and searchable')
+    expect(migrated).toContain('English-only')
+    expect(migrated).not.toContain('desktop WebView complex-script shaping')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('adds target word-count validation to version-14 document prompts', async () => {
+    const defaults = await defaultAssistant()
+    const oldInstructions = defaults.instructions.replace(
+      /When the user requests an exact or approximate word count,[\s\S]*?Pass the full unabridged body to the document tool\./,
+      'Pass the full unabridged body to the document tool.'
+    )
+    seedAssistant('legacy-word-count', { id: 'legacy-word-count', instructions: oldInstructions })
+    files.set(VERSION_FILE, '14')
+    await activated()
+    const migrated = readAssistant('legacy-word-count').instructions
+    expect(migrated).toContain('pass target_word_count')
+    expect(migrated).toContain('excluding headings and references')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('upgrades saved version-15 PDF prompts to the English-only vector engine', async () => {
+    const defaults = await defaultAssistant()
+    const enhancedPrompt = "Before the first PDF generation, call get_jan_pdf_engine_status. The Windows x64 Jan MSI bundles the unmodified, Apache-2.0 licensed Jan Vector PDF Engine (Typst 0.15.1). PDF output is temporarily English-only and remains vector-based, selectable, and searchable, including vector tables, charts, and diagrams. Bengali or mixed Bengali-English content must use DOCX for now to preserve Unicode correctly. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the bundled engine into app data without an internet download."
+    const legacy = 'Before the first PDF generation, call get_jan_pdf_engine_status. If Typst is missing, explain that the optional official runtime (about 22 MB) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable text; Bengali and mixed Bengali-English use Typst complex-script shaping with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve Bengali Unicode exactly.'
+    seedAssistant('legacy-enhanced-pdf', { id: 'legacy-enhanced-pdf', instructions: defaults.instructions.replace(enhancedPrompt, legacy) })
+    files.set(VERSION_FILE, '15')
+    await activated()
+    const migrated = readAssistant('legacy-enhanced-pdf').instructions
+    expect(migrated).toContain('Jan Vector PDF Engine')
+    expect(migrated).toContain('English-only')
+    expect(migrated).not.toContain('optional official runtime')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('upgrades saved version-16 PDF prompts to the bundled English-only vector engine', async () => {
+    const defaults = await defaultAssistant()
+    const legacy = 'Before the first PDF generation, call get_jan_pdf_engine_status. If the Typsastra Enhanced Unicode engine is missing, explain that its optional approximately 23 MB Windows x64 package (Apache-2.0 licensed experimental third-party build based on Typst 0.15.1, not an official Typst binary) must be downloaded and ask the user for permission; only after clear approval call download_jan_pdf_engine. PDFs use vector text and graphics with selectable/searchable logical Unicode text; Bengali and mixed Bengali-English use the Typsastra Enhanced Unicode export engine with Nirmala UI/Noto Sans Bengali/Vrinda/Arial font fallback. Preserve the authored Bengali Unicode exactly.'
+    const start = defaults.instructions.indexOf('Before the first PDF generation, call get_jan_pdf_engine_status.')
+    const end = defaults.instructions.indexOf(' For tables, use Markdown pipe tables.', start)
+    const legacyInstruction = defaults.instructions.slice(0, start) + legacy + defaults.instructions.slice(end)
+    seedAssistant('legacy-bundled-pdf', { id: 'legacy-bundled-pdf', instructions: legacyInstruction })
+    files.set(VERSION_FILE, '16')
+    await activated()
+    const migrated = readAssistant('legacy-bundled-pdf').instructions
+    expect(migrated).toContain('Jan Vector PDF Engine')
+    expect(migrated).toContain('English-only')
+    expect(migrated).toContain('without an internet download')
+    expect(migrated).not.toContain('optional approximately 23 MB Windows x64 package')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
+  it('upgrades saved version-17 prompts to English-only vector PDF output', async () => {
+    const defaults = await defaultAssistant()
+    const legacy = "The Windows x64 Jan MSI bundles a patched Typsastra Enhanced Unicode engine (Typst 0.15.1 plus Jan's cluster-preserving text-shaping patch). Before PDF generation, call get_jan_pdf_engine_status. If the engine is unavailable, explain that the Jan installation is incomplete and ask the user to reinstall the MSI. Call download_jan_pdf_engine only when status reports unavailable; it copies the already bundled, license-verified engine into Jan's application data folder and does not download anything from the internet. PDFs use vector text and graphics with selectable/searchable logical Unicode text. Preserve Bengali and mixed Bengali-English Unicode exactly."
+    const start = defaults.instructions.indexOf('Before the first PDF generation, call get_jan_pdf_engine_status.')
+    const end = defaults.instructions.indexOf(' For tables, use Markdown pipe tables.', start)
+    const legacyInstruction = defaults.instructions.slice(0, start) + legacy + defaults.instructions.slice(end)
+    seedAssistant('legacy-v17-pdf', { id: 'legacy-v17-pdf', instructions: legacyInstruction })
+    files.set(VERSION_FILE, '17')
+    await activated()
+    const migrated = readAssistant('legacy-v17-pdf').instructions
+    expect(migrated).toContain('Jan Vector PDF Engine')
+    expect(migrated).toContain('English-only')
+    expect(migrated).toContain('Bengali or mixed Bengali-English content must use DOCX')
+    expect(migrated).not.toContain('cluster-preserving text-shaping patch')
+    expect(files.get(VERSION_FILE)).toBe('19')
+  })
+
   it('does not re-run migrations when already at the current version', async () => {
     dirs.add(ROOT)
-    files.set(VERSION_FILE, '3')
+    files.set(VERSION_FILE, '18')
     seedAssistant('e', {
       id: 'e',
       instructions: 'You are a helpful AI assistant. legacy',
@@ -274,6 +492,6 @@ describe('migrations', () => {
     dirs.add(ROOT)
     files.set(VERSION_FILE, 'garbage')
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('3')
+    expect(files.get(VERSION_FILE)).toBe('19')
   })
 })

@@ -1,0 +1,1 @@
+This directory is populated with the native image-generation engine artifacts by the Windows build workflow. The tracked placeholder keeps the Tauri resource glob valid when Rust tests or local builds run before the engine artifacts are staged.

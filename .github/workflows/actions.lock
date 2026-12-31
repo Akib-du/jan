@@ -29,6 +29,12 @@ workflows:
         - 'actions/download-artifact@v4.3.0'
         - 'actions/setup-python@v5.6.0'
         - 'actions/upload-artifact@v4.6.2'
+    '.github/workflows/build-comfyui-windows-unsigned.yml':
+        - 'actions/checkout@v6.0.2'
+        - 'actions/setup-node@v4.4.0'
+        - 'actions/upload-artifact@v4.6.2'
+        - 'dcarbone/install-jq-action@v3.2.0'
+        - 'dtolnay/rust-toolchain@1.98.0'
     '.github/workflows/clean-cloudflare-page-preview-url-and-r2.yml':
         - 'actions/setup-python@v5.6.0'
         - 'jannekem/run-python-script-action@v1.8'
@@ -274,12 +280,12 @@ dependencies:
         repo_id: 553592661
     'dtolnay/rust-toolchain@1.98.0':
         ref: '1.98.0'
-        commit: 'sha1-516c5a67e611cdaf2ef0bb5d78620e3c7d245fe6'
+        commit: 'sha1-6b67682f6259948ffbad00982e0dcbec59609d61'
         owner_id: 1940490
         repo_id: 260749683
     'dtolnay/rust-toolchain@stable':
         ref: 'stable'
-        commit: 'sha1-39008827e6b4319a349e9a42dfc90579dd25f1ca'
+        commit: 'sha1-e3de266d830a87de7ef0d2a8fd0427848d6e58f1'
         owner_id: 1940490
         repo_id: 260749683
     'ilammy/msvc-dev-cmd@v1.13.0':
@@ -324,7 +330,7 @@ dependencies:
         repo_id: 298565987
     'taiki-e/install-action@cargo-llvm-cov':
         ref: 'cargo-llvm-cov'
-        commit: 'sha1-c2e5d2ce8920c881761c4cabb41434daa1f95687'
+        commit: 'sha1-bb786a897a93f5d9f6227becacf6794e6aee7b95'
         owner_id: 43724913
         repo_id: 442947557
     'toshimaru/auto-author-assign@v1.1.0':

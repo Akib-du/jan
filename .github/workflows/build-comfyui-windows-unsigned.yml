@@ -1,0 +1,472 @@
+name: Build Jan with native image generation - Windows MSI
+# Rebuild after GIS chat integration and document description syntax fix
+# Build trigger: latest feature branch source
+# Rebuild after correcting migration-version test expectations
+# Rebuild after ZIP v9 enclosed_name API fix
+
+on:
+  push:
+    branches:
+      - feature/comfyui-image-generation
+    paths:
+      - '.github/workflows/build-comfyui-windows-unsigned.yml'
+      - 'extensions/assistant-extension/**'
+      - 'web-app/src/lib/custom-chat-transport.ts'
+      - 'web-app/src/lib/extensions/builtins.ts'
+      - 'web-app/src/lib/extensions/host.ts'
+      - 'web-app/src/routes/threads/$threadId.tsx'
+      - 'web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/plugins/tauri-plugin-llamacpp/build.rs'
+      - 'src-tauri/build-utils/**'
+      - 'src-tauri/tauri.windows.conf.json'
+      - 'src-tauri/src/image_generation.rs'
+      - 'src-tauri/src/gis_native.rs'
+      - 'src-tauri/src/document_generation.rs'
+      - 'src-tauri/src/typst_pdf.rs'
+      - 'src-tauri/plugins/tauri-plugin-agent-tools/src/tools/handlers.rs'
+      - 'src-tauri/resources/image-engine/**'
+      - 'src-tauri/resources/typst-engine/**'
+      - 'src-tauri/src/lib.rs'
+      - 'src-tauri/tauri.bundle.windows.nsis.template'
+      - 'core/**'
+      - 'packages/**'
+      - 'web-app/package.json'
+      - 'package.json'
+      - 'yarn.lock'
+      - 'Makefile'
+  workflow_dispatch:
+    inputs:
+      build_ref:
+        description: "Branch or tag to build"
+        required: true
+        default: "refs/heads/feature/comfyui-image-generation"
+      engine_variant:
+        description: "Local inference backend"
+        type: choice
+        options:
+          - vulkan
+          - cpu
+        default: vulkan
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Jan MSI only
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env:
+      CARGO_TERM_COLOR: always
+      JAN_ENGINE_REQUIRE_SIGNING: "0"
+    steps:
+      - name: Checkout Jan fork
+        uses: actions/checkout@v6.0.2
+        with:
+          ref: ${{ inputs.build_ref || github.ref }}
+          fetch-depth: 1
+
+      - name: Provision Git Bash and Make
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) {
+            choco install git -y --no-progress
+          }
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\Git\cmd'
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\Git\bin'
+          Add-Content $env:GITHUB_ENV "PATH=$env:PATH;C:\Program Files\Git\usr\bin"
+          if (-not (Get-Command make -ErrorAction SilentlyContinue)) {
+            choco install make -y --no-progress
+            Add-Content $env:GITHUB_PATH 'C:\ProgramData\chocolatey\bin'
+          }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 20
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.98.0
+
+      - name: Enable Yarn
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare yarn@4.5.3 --activate
+          yarn --version
+          yarn config set -H enableImmutableInstalls false
+
+      - name: Install jq
+        uses: dcarbone/install-jq-action@v3.2.0
+
+      - name: Install ctoml
+        shell: pwsh
+        run: cargo install ctoml
+
+      - name: Select Jan inference engine variant
+        shell: bash
+        run: echo "JAN_ENGINE_VARIANT=${{ inputs.engine_variant || 'vulkan' }}" >> "$GITHUB_ENV"
+
+      - name: Provision the Vulkan SDK
+        if: contains(inputs.engine_variant || 'vulkan', 'vulkan')
+        shell: bash
+        run: |
+          if command -v glslc >/dev/null 2>&1; then
+            echo "engine toolchain: Vulkan SDK already available"
+          else
+            curl -fL -o "$RUNNER_TEMP/vulkan-sdk.exe" https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/vulkan_sdk.exe
+            "$RUNNER_TEMP/vulkan-sdk.exe" --root 'C:\VulkanSDK' --accept-licenses --default-answer --confirm-command install
+          fi
+          echo 'VULKAN_SDK=C:\VulkanSDK' >> "$GITHUB_ENV"
+          echo 'C:\VulkanSDK\Bin' >> "$GITHUB_PATH"
+
+      - name: Ensure Ninja and Clang are available
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            choco install ninja -y --no-progress
+            echo 'C:\ProgramData\\chocolatey\\bin' >> "$GITHUB_PATH"
+          fi
+          # VS 2026's MSVC STL rejects older Clang (STL1000); install a
+          # known LLVM 23 toolchain even when the runner image has LLVM already.
+          choco upgrade llvm --version=23.1.3 -y --no-progress
+          echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
+          hash -r
+          clang --version
+          clang_major="$(clang --version | head -n 1 | cut -d' ' -f3 | cut -d. -f1)"
+          case "$clang_major" in
+            ''|*[!0-9]*)
+              echo "error: could not parse Clang version" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$clang_major" -lt 22 ]; then
+            echo "error: Windows engine build requires Clang 22+, found: ${clang_major:-unknown}" >&2
+            exit 1
+          fi
+
+      - name: Verify the inference engine toolchain
+        shell: bash
+        run: make check-engine-toolchain
+
+      - name: Install dependencies and build Jan extensions
+        shell: bash
+        run: make install-and-build
+
+      - name: Test ComfyUI assistant extension
+        shell: bash
+        run: yarn vitest run --project @janhq/assistant-extension
+
+      - name: Test Jan chat tool routing
+        shell: bash
+        run: yarn vitest run --project @janhq/web-app web-app/src/lib/__tests__/custom-chat-transport-extension-tools.test.ts
+
+      - name: Build unmodified English-only vector PDF engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $engineSource = Join-Path $env:RUNNER_TEMP 'jan-typst-engine'
+          git clone --filter=blob:none --no-checkout https://github.com/Sovichea/typst.git $engineSource
+          git -C $engineSource config core.autocrlf false
+          git -C $engineSource checkout --detach e3a60d5aa897d718b465efc3de0031c7d74efb3b
+          # Bengali cluster shaping is intentionally disabled; compile upstream unchanged.
+          Push-Location $engineSource
+          cargo build --locked --release --package typst-cli
+          if ($LASTEXITCODE -ne 0) { throw 'Unmodified Typst CLI build failed' }
+          Pop-Location
+          $typst = Join-Path $engineSource 'target\release\typst.exe'
+          if (-not (Test-Path $typst)) { throw 'typst.exe was not produced' }
+          $version = (& $typst --version | Out-String)
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '0\.15\.1') { throw "Unexpected Typst version: $version" }
+          $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
+          New-Item -ItemType Directory -Force -Path $resource | Out-Null
+          Copy-Item $typst (Join-Path $resource 'typst.exe') -Force
+          Copy-Item (Join-Path $engineSource 'LICENSE') (Join-Path $resource 'LICENSE') -Force
+          $metadata = [ordered]@{
+            schemaVersion = 1
+            name = 'Jan Vector PDF Engine'
+            version = '0.4.2-jan.0'
+            typstVersion = '0.15.1'
+            target = 'x86_64-pc-windows-msvc'
+            executable = 'typst.exe'
+            typstRepository = 'Sovichea/typst'
+            typstCommit = 'e3a60d5aa897d718b465efc3de0031c7d74efb3b'
+            krillaRepository = 'Sovichea/krilla'
+            krillaCommit = 'bb0873416484587814b9ecb682e262056f8effe2'
+            typstPatch = 'disabled'
+            textMode = 'english-only'
+            license = 'Apache-2.0'
+          }
+          $metadata | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $resource 'ENGINE_RELEASE.json') -Encoding utf8
+          Write-Host "Staged unmodified vector engine: $(& $typst --version)"
+
+      - name: Test English vector PDF and text extraction
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'typst-vector-test'
+          $resource = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\typst-engine'
+          $typst = Join-Path $resource 'typst.exe'
+          if (-not (Test-Path $typst)) { throw 'The bundled Typst CLI is missing' }
+          if (-not (Test-Path (Join-Path $resource 'LICENSE'))) { throw 'The bundled Apache-2.0 LICENSE was not found' }
+          $metadata = Get-Content -Raw (Join-Path $resource 'ENGINE_RELEASE.json') | ConvertFrom-Json
+          if ($metadata.version -ne '0.4.2-jan.0' -or $metadata.typstPatch -ne 'disabled' -or $metadata.textMode -ne 'english-only') { throw 'PDF engine manifest does not identify the unpatched English-only build' }
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $source = Join-Path $root 'vector-test.typ'
+          $svg = Join-Path $root 'chart.svg'
+          @'
+          <svg xmlns="http://www.w3.org/2000/svg" width="500" height="180" viewBox="0 0 500 180">
+            <rect width="500" height="180" fill="#ffffff"/>
+            <path d="M30 145 H470 M30 25 V145" stroke="#657583" fill="none" stroke-width="2"/>
+            <rect x="90" y="75" width="70" height="70" fill="#087f83"/>
+            <rect x="220" y="45" width="70" height="100" fill="#245b78"/>
+            <rect x="350" y="25" width="70" height="120" fill="#d49a37"/>
+          </svg>
+          '@ | Set-Content -Path $svg -Encoding utf8
+          @'
+          #set page(paper: "a4", margin: 20mm)
+          #set text(font: "Arial", size: 11pt, lang: "en")
+          = Vector PDF verification
+          This sentence must remain selectable: Selectable vector text.
+          This complete English paragraph confirms document-body extraction.
+          #table(columns: 2, [Parameter], [Value], [CRS], [EPSG:32646])
+          #image("chart.svg", width: 100%)
+          '@ | Set-Content -Path $source -Encoding utf8
+          $pdf = Join-Path $root 'vector-test.pdf'
+          & $typst compile --root $root --font-path 'C:\Windows\Fonts' $source $pdf
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $pdf)) { throw 'Typst vector PDF compilation failed' }
+          python -m pip install --quiet pypdf pypdfium2
+          @'
+          from pypdf import PdfReader
+          import pypdfium2 as pdfium
+          import sys
+
+          reader = PdfReader(sys.argv[1])
+          assert len(reader.pages) >= 1
+          assert all(len(page.images) == 0 for page in reader.pages), "PDF unexpectedly contains raster page images"
+
+          document = pdfium.PdfDocument(sys.argv[1])
+          extracted = "\n".join(page.get_textpage().get_text_range() for page in document)
+          normalized = " ".join(extracted.split())
+          for value in [
+              "Selectable vector text",
+              "complete English paragraph confirms document-body extraction",
+              "EPSG:32646",
+              "Parameter",
+              "Value",
+          ]:
+              assert value in normalized, f"PDF text extraction missed {value!r}: {extracted!r}"
+          assert not any(ord(ch) < 32 and ch not in "\n\r\t" for ch in extracted), repr(extracted)
+          print("PDFium extracted:", repr(extracted))
+          print("PASS: unmodified Typst vector PDF, English text selectable/searchable, vector chart/table, no raster page images")
+          '@ | Set-Content -Path (Join-Path $root 'verify_pdf.py') -Encoding utf8
+          python (Join-Path $root 'verify_pdf.py') $pdf
+          if ($LASTEXITCODE -ne 0) { throw 'English vector PDF extraction test failed' }
+
+      - name: Test managed OSGeo4W GDAL OGR PROJ GEOS runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'jan-osgeo4w-test'
+          $cache = Join-Path $env:RUNNER_TEMP 'jan-osgeo4w-cache'
+          $setup = Join-Path $env:RUNNER_TEMP 'osgeo4w-setup.exe'
+          New-Item -ItemType Directory -Force -Path $testRoot, $cache | Out-Null
+          Invoke-WebRequest -Uri 'https://download.osgeo.org/osgeo4w/v2/osgeo4w-setup.exe' -OutFile $setup
+          $installerArgs = @(
+            '--quiet-mode',
+            '--advanced',
+            '--arch', 'x86_64',
+            '--root', $testRoot,
+            '--local-package-dir', $cache,
+            '--site', 'https://download.osgeo.org/osgeo4w/v2/',
+            '--packages', 'gdal,proj,geos,grass',
+            '--autoaccept',
+            '--no-desktop',
+            '--no-startmenu'
+          )
+          # Wait for setup.exe to finish and report its real exit code. The long
+          # --autoaccept option makes the non-interactive license choice explicit.
+          $installer = Start-Process -FilePath $setup -ArgumentList $installerArgs -Wait -PassThru -NoNewWindow
+          if ($installer.ExitCode -ne 0) { throw "OSGeo4W installer failed with exit code $($installer.ExitCode)" }
+          $env:OSGEO4W_ROOT = $testRoot
+          $env:GDAL_DATA = Join-Path $testRoot 'share\gdal'
+          $env:PROJ_DATA = Join-Path $testRoot 'share\proj'
+          $env:PROJ_LIB = $env:PROJ_DATA
+          $env:PATH = (Join-Path $testRoot 'bin') + ';' + $env:PATH
+          foreach ($tool in @('gdalinfo.exe','gdal_create.exe','gdal_translate.exe','gdalwarp.exe','gdaldem.exe','ogrinfo.exe','ogr2ogr.exe','projinfo.exe')) {
+            if (-not (Test-Path (Join-Path $testRoot ('bin\' + $tool)))) { throw "Missing OSGeo4W tool: $tool" }
+          }
+          if (-not (Test-Path (Join-Path $testRoot 'bin\geos_c.dll'))) { throw 'GEOS C library is missing' }
+          $data = Join-Path $testRoot 'validation-data'
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          $dem = Join-Path $data 'dem.tif'
+          & (Join-Path $testRoot 'bin\gdal_create.exe') -of GTiff -outsize 10 10 -burn 7 -a_srs EPSG:32646 -a_ullr 500000 2700000 500100 2699900 $dem
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dem)) { throw 'GDAL raster creation failed' }
+          & (Join-Path $testRoot 'bin\gdalinfo.exe') $dem
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL raster inspection failed' }
+          $slope = Join-Path $data 'slope.tif'
+          & (Join-Path $testRoot 'bin\gdaldem.exe') slope $dem $slope -compute_edges
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $slope)) { throw 'GDAL DEM slope processing failed' }
+          $ndviAsc = Join-Path $data 'ndvi.asc'
+          $ndviLines = @(
+            'ncols 10',
+            'nrows 10',
+            'xllcorner 500000',
+            'yllcorner 2699900',
+            'cellsize 10',
+            'NODATA_value -9999'
+          )
+          for ($row = 0; $row -lt 10; $row++) {
+            $values = @()
+            for ($column = 0; $column -lt 10; $column++) {
+              $value = -1.0 + (2.0 * ($row * 10 + $column) / 99.0)
+              $values += $value.ToString('0.000000', [System.Globalization.CultureInfo]::InvariantCulture)
+            }
+            $ndviLines += ($values -join ' ')
+          }
+          $ndviLines | Set-Content -Path $ndviAsc -Encoding ascii
+          $ndvi = Join-Path $data 'ndvi.tif'
+          & (Join-Path $testRoot 'bin\gdal_translate.exe') -of GTiff -a_srs EPSG:32646 $ndviAsc $ndvi
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndvi)) { throw 'GDAL NDVI test raster creation failed' }
+          $ndviInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json -mm -stats $ndvi | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL NDVI statistics inspection failed' }
+          $ndviInfo = $ndviInfoText | ConvertFrom-Json -AsHashtable
+          $ndviBand = $ndviInfo['bands'][0]
+          $ndviMinimum = if ($ndviBand.ContainsKey('computedMin')) { [double]$ndviBand['computedMin'] } else { [double]$ndviBand['minimum'] }
+          $ndviMaximum = if ($ndviBand.ContainsKey('computedMax')) { [double]$ndviBand['computedMax'] } else { [double]$ndviBand['maximum'] }
+          if ($ndviInfo['bands'].Count -ne 1 -or $ndviMinimum -ge $ndviMaximum) {
+            throw 'GDAL NDVI test raster did not produce a single variable band with valid computed statistics'
+          }
+          $ramp = Join-Path $data 'green-to-red.txt'
+          @'
+          nv 0 0 0 0
+          -1 0 128 0 255
+          -0.5 128 192 64 255
+          0 255 255 0 255
+          0.5 255 128 48 255
+          1 220 0 0 255
+          '@ | Set-Content -Path $ramp -Encoding ascii
+          $colorized = Join-Path $data 'ndvi-green-to-red.tif'
+          & (Join-Path $testRoot 'bin\gdaldem.exe') color-relief $ndvi $ramp $colorized -alpha -co COMPRESS=DEFLATE -co TILED=YES
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $colorized)) { throw 'GDAL NDVI green-to-red colour relief failed' }
+          $colorInfoText = (& (Join-Path $testRoot 'bin\gdalinfo.exe') -json $colorized | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw 'GDAL colourized NDVI GeoTIFF inspection failed' }
+          $colorInfo = $colorInfoText | ConvertFrom-Json -AsHashtable
+          if ($colorInfo['bands'].Count -ne 4) { throw 'GDAL colourized NDVI output is not RGBA' }
+          $ndviPreview = Join-Path $data 'ndvi-preview.png'
+          & (Join-Path $testRoot 'bin\gdal_translate.exe') -of PNG -outsize 10 10 $colorized $ndviPreview
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $ndviPreview)) { throw 'GDAL NDVI PNG preview creation failed' }
+          $geojson = Join-Path $data 'points.geojson'
+          @'
+          {"type":"FeatureCollection","name":"points","features":[{"type":"Feature","properties":{"id":1},"geometry":{"type":"Point","coordinates":[90.0,24.0]}}]}
+          '@ | Set-Content -Path $geojson -Encoding utf8
+          $gpkg = Join-Path $data 'points.gpkg'
+          & (Join-Path $testRoot 'bin\ogr2ogr.exe') -f GPKG $gpkg $geojson
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $gpkg)) { throw 'OGR GeoJSON to GeoPackage conversion failed' }
+          & (Join-Path $testRoot 'bin\ogrinfo.exe') -dialect SQLite -sql 'SELECT ST_Buffer(geom, 0.01) AS geom FROM points' $gpkg
+          if ($LASTEXITCODE -ne 0) { throw 'OGR GEOS-backed ST_Buffer operation failed' }
+          & (Join-Path $testRoot 'bin\projinfo.exe') EPSG:32646
+          if ($LASTEXITCODE -ne 0) { throw 'PROJ CRS inspection failed' }
+          Write-Host 'PASS: GDAL NDVI statistics, green-to-red colour relief, RGBA GeoTIFF, PNG preview, DEM slope, OGR/GEOS, and PROJ.'
+
+      - name: Configure unsigned MSI-only build
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Build only the MSI package; skip NSIS and updater signing.
+          jq '.bundle.createUpdaterArtifacts = false | .bundle.targets = ["msi"]' src-tauri/tauri.conf.json > /tmp/tauri.conf.json
+          mv /tmp/tauri.conf.json src-tauri/tauri.conf.json
+
+      - name: Build llama.cpp engine worker
+        shell: bash
+        env:
+          JAN_ENGINE_REQUIRE_SIGNING: "0"
+        run: make build-engine
+
+      - name: Build bundled image-generation engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Join-Path $env:RUNNER_TEMP 'stable-diffusion.cpp'
+          $build = Join-Path $source 'build-jan'
+          $destination = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\image-engine\bin'
+          git clone --filter=blob:none https://github.com/leejet/stable-diffusion.cpp.git $source
+          if ($LASTEXITCODE -ne 0) { throw 'Could not clone stable-diffusion.cpp' }
+          git -C $source checkout 400a53052b71177602590abfb33f8a39829d7d0a
+          if ($LASTEXITCODE -ne 0) { throw 'Could not checkout pinned stable-diffusion.cpp revision' }
+          git -C $source submodule update --init --recursive
+          if ($LASTEXITCODE -ne 0) { throw 'Could not fetch stable-diffusion.cpp submodules' }
+
+          $programFilesX86 = [Environment]::GetFolderPath('ProgramFilesX86')
+          $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio C++ tools not found for image engine' }
+          & (Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          if ($LASTEXITCODE -ne 0) { throw 'Could not initialize the Visual Studio compiler environment' }
+
+          $cmakeArgs = @(
+            '-S', $source,
+            '-B', $build,
+            '-G', 'Ninja',
+            '-DCMAKE_C_COMPILER=cl.exe',
+            '-DCMAKE_CXX_COMPILER=cl.exe',
+            '-DCMAKE_BUILD_TYPE=Release',
+            '-DCMAKE_CXX_FLAGS=/bigobj',
+            '-DSD_VULKAN=ON',
+            '-DSD_BUILD_SHARED_LIBS=ON',
+            '-DGGML_NATIVE=OFF',
+            '-DSD_BUILD_SHARED_GGML_LIB=ON',
+            '-DGGML_BACKEND_DL=ON',
+            '-DGGML_CPU_ALL_VARIANTS=ON',
+            '-DSD_OPENSSL=ON',
+            '-DSD_BUILD_BORINGSSL=ON'
+          )
+          cmake @cmakeArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Image engine CMake configure failed' }
+
+          cmake --build $build --config Release --target sd-cli --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'Image engine compilation failed' }
+
+          $cli = Get-ChildItem -Path $build -Filter 'sd-cli.exe' -Recurse -File | Select-Object -First 1
+          if (-not $cli) { throw 'The image engine build did not produce sd-cli.exe' }
+          New-Item -ItemType Directory -Force -Path $destination | Out-Null
+          $binDir = $cli.Directory.FullName
+          $dlls = Get-ChildItem -Path $binDir -Filter '*.dll' -File
+          foreach ($dll in $dlls) { Copy-Item -LiteralPath $dll.FullName -Destination $destination -Force }
+          Copy-Item -LiteralPath $cli.FullName -Destination (Join-Path $destination 'sd-cli.exe') -Force
+          if (-not (Test-Path (Join-Path $destination 'sd-cli.exe'))) { throw 'Missing sd-cli.exe after staging' }
+          $engineHelp = (& (Join-Path $destination 'sd-cli.exe') --help 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled image engine smoke test failed' }
+          foreach ($option in @('--diffusion-model', '--vae', '--clip_l', '--t5xxl', '--clip-on-cpu', '--sampling-method')) {
+            if ($engineHelp -notmatch [regex]::Escape($option)) { throw "Pinned stable-diffusion.cpp build does not expose the required FLUX option: $option" }
+          }
+          Write-Host 'Bundled image engine passed the FLUX CLI capability check.'
+          $licenseDir = Join-Path $env:GITHUB_WORKSPACE 'src-tauri\resources\image-engine'
+          Copy-Item -LiteralPath (Join-Path $source 'LICENSE') -Destination (Join-Path $licenseDir 'stable-diffusion.cpp-LICENSE.txt') -Force
+          Copy-Item -LiteralPath (Join-Path $source 'ggml\LICENSE') -Destination (Join-Path $licenseDir 'ggml-LICENSE.txt') -Force
+          Get-ChildItem $destination | Format-Table Name, Length
+
+      - name: Build Jan desktop app and installers
+        shell: bash
+        env:
+          JAN_ENGINE_REQUIRE_SIGNING: "0"
+        run: yarn build
+
+      - name: Upload MSI installer
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: Jan-Native-Image-Windows-MSI-unsigned
+          path: src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload engine build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: Jan-ComfyUI-engine-build-log
+          path: src-tauri/target/engine-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+# Manual MSI rebuild requested on 2026-12-31

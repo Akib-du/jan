@@ -36,13 +36,14 @@
   },
   "bundle": {
     "targets": [
-      "nsis",
       "msi"
     ],
     "resources": [
       "resources/LICENSE",
       "resources/bin/jan-llama-worker.exe",
-      "resources/bin/*.dll"
+      "resources/image-engine/**/*",
+      "resources/bin/*.dll",
+      "resources/typst-engine/**/*"
     ],
     "externalBin": [
       "resources/bin/bun",

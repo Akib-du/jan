@@ -19,6 +19,7 @@ import {
   IconFolderCode,
   IconPaperclip,
   IconPuzzle,
+  IconPhoto,
 } from '@tabler/icons-react'
 import { useMatches, useNavigate } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
@@ -214,6 +215,11 @@ const SettingsMenu = () => {
       title: 'common:keyboardShortcuts',
       route: route.settings.shortcuts,
       icon: IconCommand,
+    },
+    {
+      title: 'Image Model Hub',
+      route: route.settings.image_models,
+      icon: IconPhoto,
     },
     {
       title: 'common:hardware',
