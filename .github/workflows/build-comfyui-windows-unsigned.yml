@@ -379,9 +379,10 @@ jobs:
           $env:PATH = (Join-Path $testRoot 'bin') + ';' + $env:PATH
           @'
           import os, sys
-          # Python 3.8+ does not reliably resolve native extension DLLs from PATH.
-          # Keep OSGeo4W's GDAL/PROJ/GEOS DLL directory registered for the process.
-          _dll_handles = [os.add_dll_directory(os.path.join(os.environ['OSGEO4W_ROOT'], 'bin'))]
+          # Keep this test isolated from unrelated GDAL/PROJ DLLs on the hosted runner.
+          _osgeo_bin = os.path.join(os.environ['OSGEO4W_ROOT'], 'bin')
+          os.environ['PATH'] = ';'.join([_osgeo_bin, os.path.join(os.environ['WINDIR'], 'System32'), os.environ['WINDIR']])
+          _dll_handles = [os.add_dll_directory(_osgeo_bin)]
           for _candidate in (os.path.join(sys.prefix, 'DLLs'), os.path.join(sys.prefix, 'Library', 'bin')):
               if os.path.isdir(_candidate):
                   _dll_handles.append(os.add_dll_directory(_candidate))
