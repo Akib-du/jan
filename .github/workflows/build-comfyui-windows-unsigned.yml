@@ -469,3 +469,4 @@ jobs:
           path: src-tauri/target/engine-build.log
           if-no-files-found: ignore
           retention-days: 7
+# Manual MSI rebuild requested on 2026-12-31
