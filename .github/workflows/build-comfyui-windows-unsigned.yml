@@ -23,6 +23,7 @@ on:
       - 'src-tauri/tauri.windows.conf.json'
       - 'src-tauri/src/image_generation.rs'
       - 'src-tauri/src/gis_native.rs'
+      - 'src-tauri/src/gis_python.rs'
       - 'src-tauri/src/document_generation.rs'
       - 'src-tauri/src/typst_pdf.rs'
       - 'src-tauri/plugins/tauri-plugin-agent-tools/src/tools/handlers.rs'
