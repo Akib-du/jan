@@ -73,7 +73,7 @@ pub async fn run_gis_python<R: Runtime>(
     let output_json = serde_json::to_string(&output_names).map_err(|e| e.to_string())?;
     let output_dir_string = output_dir.to_string_lossy().to_string();
     let bootstrap = format!(
-        "import json, os\nINPUTS=json.loads({input_json:?})\n_OUTPUT_NAMES=json.loads({output_json:?})\nOUTPUT_DIR={output_dir_string:?}\nos.makedirs(OUTPUT_DIR, exist_ok=True)\nOUTPUTS={{name: os.path.join(OUTPUT_DIR, name) for name in _OUTPUT_NAMES}}\nos.chdir(OUTPUT_DIR)\n"
+        "import json, os, sys\n_OSGEO4W_ROOT=os.environ.get('OSGEO4W_ROOT', '')\n_DLL_HANDLES=[]\nif _OSGEO4W_ROOT:\n    _DLL_HANDLES.append(os.add_dll_directory(os.path.join(_OSGEO4W_ROOT, 'bin')))\nfor _candidate in (os.path.join(sys.prefix, 'DLLs'), os.path.join(sys.prefix, 'Library', 'bin')):\n    if os.path.isdir(_candidate):\n        _DLL_HANDLES.append(os.add_dll_directory(_candidate))\nINPUTS=json.loads({input_json:?})\n_OUTPUT_NAMES=json.loads({output_json:?})\nOUTPUT_DIR={output_dir_string:?}\nos.makedirs(OUTPUT_DIR, exist_ok=True)\nOUTPUTS={{name: os.path.join(OUTPUT_DIR, name) for name in _OUTPUT_NAMES}}\nos.chdir(OUTPUT_DIR)\n"
     );
     let script_path = output_dir.join(".jan_python_gis_task.py");
     fs::write(&script_path, format!("{bootstrap}\n# User-authored task code follows.\n{code}\n"))
