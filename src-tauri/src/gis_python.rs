@@ -88,7 +88,7 @@ pub async fn run_gis_python<R: Runtime>(
         .env("GDAL_DATA", root.join("share").join("gdal"))
         .env("PROJ_DATA", root.join("share").join("proj"))
         .env("PROJ_LIB", root.join("share").join("proj"))
-        .env("PATH", format!("{};{}", root.join("bin").display(), std::env::var("PATH").unwrap_or_default()))
+        .env("PATH", format!("{};{};{}", root.join("bin").display(), std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()) + "\\System32", std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())))
         .stdout(Stdio::from(stdout_file)).stderr(Stdio::from(stderr_file));
     let mut child = command.spawn().map_err(|e| format!("Could not start OSGeo4W Python: {e}"))?;
     let started = Instant::now();
