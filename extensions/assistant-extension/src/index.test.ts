@@ -131,7 +131,7 @@ describe('activate', () => {
 
   it('records the current migration version', async () => {
     await activated()
-    expect(files.get(VERSION_FILE)).toBe('19')
+    expect(files.get(VERSION_FILE)).toBe('20')
   })
 
   it('seeds the default assistant with parameters when none are persisted', async () => {
@@ -144,8 +144,8 @@ describe('activate', () => {
     expect(seeded.instructions).toContain('generate_document_with_jan')
     expect(seeded.instructions).toContain('GIS PROCESSING ROUTING:')
     expect(seeded.instructions).toContain('RASTER THEMATIC MAPS:')
-    expect(seeded.instructions).toContain('create_jan_raster_thematic_map')
-    expect(seeded.instructions).toContain('run_jan_gis_tool')
+    expect(seeded.instructions).toContain('run_jan_python_gis')
+    expect(seeded.instructions).not.toContain('run_jan_gis_tool')
     expect(seeded.instructions).toContain('DOCUMENT CONTENT COMPLETENESS:')
   })
 
@@ -162,12 +162,8 @@ describe('activate', () => {
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_image_model' }))
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_image_engine_status' }))
     expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'generate_document_with_jan', definition: expect.any(Function), call: expect.any(Function) }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_engine_status' }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'download_jan_gis_engine' }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'list_jan_gis_tools' }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'get_jan_gis_tool_help' }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'run_jan_gis_tool' }))
-    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'create_jan_raster_thematic_map', definition: expect.any(Function), call: expect.any(Function) }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledWith(expect.objectContaining({ name: 'run_jan_python_gis', definition: expect.any(Function), call: expect.any(Function) }))
+    expect(ctx.internal.tools.register).toHaveBeenCalledTimes(8)
   })
 
   it('does not overwrite an existing persisted assistant', async () => {
