@@ -1,5 +1,6 @@
 import { RAG_INTERNAL_SERVER, type InternalExtensionContext, type MCPTool, type MCPToolCallResult } from '@janhq/core'
 
+// Raster attachments are routed directly to this executor by the chat attachment pipeline.
 type JsonObject = Record<string, unknown>
 function object(value: unknown): JsonObject | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : undefined
