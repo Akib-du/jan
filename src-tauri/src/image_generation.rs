@@ -1,6 +1,7 @@
 //! Jan's bundled offline image-generation engine.
 //!
 //! The application ships the stable-diffusion.cpp runtime as a private resource.
+//! Vulkan failures are retried explicitly on the CPU backend with captured diagnostics.
 //! Model weights are downloaded on demand into Jan's own data directory; no
 //! Python, ComfyUI installation, browser UI, or separately installed runtime is
 //! required by the user.
