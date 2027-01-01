@@ -585,7 +585,9 @@ pub async fn generate_image<R: Runtime>(
             })
         });
 
+        let use_vulkan = vulkan_device.is_some();
         let mut command = Command::new(&executable);
+        command.arg("--log-level").arg("debug");
         let is_flux = selected_filename.to_ascii_lowercase().contains("flux1-");
         if is_flux {
             let vae = models_directory.join(FLUX_VAE);
@@ -638,7 +640,25 @@ pub async fn generate_image<R: Runtime>(
         }
 
         if let Some(device) = vulkan_device {
-            command.arg("--backend").arg(format!("diffusion={device}"));
+            // stable-diffusion.cpp backend identifiers are lowercase (e.g. vulkan0).
+            command.arg("--backend").arg(format!("diffusion={}", device.to_ascii_lowercase()));
+        }
+
+        // Preserve the exact arguments before spawning; Windows fast-fail exits
+        // often have no stderr, so an explicit CPU retry is the only reliable
+        // way to distinguish a Vulkan-only failure from a shared engine crash.
+        let mut fallback_args = Vec::new();
+        let mut skip_backend_value = false;
+        for arg in command.get_args() {
+            if skip_backend_value {
+                skip_backend_value = false;
+                continue;
+            }
+            if arg == "--backend" {
+                skip_backend_value = true;
+                continue;
+            }
+            fallback_args.push(arg.to_os_string());
         }
 
         #[cfg(windows)]
@@ -647,9 +667,43 @@ pub async fn generate_image<R: Runtime>(
             command.creation_flags(0x0800_0000);
         }
 
-        let output = command
+        let mut output = command
             .output()
-            .map_err(|e| format!("Could not start Jan's image engine: {e}"))?;
+            .map_err(|e| format!("Could not start Jan's image engine '{}': {e}", executable.display()))?;
+
+        let mut attempted_cpu_fallback = false;
+        if !output.status.success() && use_vulkan {
+            attempted_cpu_fallback = true;
+            let first_status = output.status.to_string();
+            let first_stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+            let first_stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+
+            let mut fallback = Command::new(&executable);
+            fallback
+                .current_dir(executable.parent().unwrap_or_else(|| Path::new(".")))
+                .args(&fallback_args)
+                .arg("--backend").arg("cpu")
+                .arg("--log-level").arg("debug");
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                fallback.creation_flags(0x0800_0000);
+            }
+            output = fallback.output().map_err(|e| format!(
+                "Vulkan image generation failed ({first_status}) and CPU fallback could not start: {e}\nVulkan stdout:\n{first_stdout}\nVulkan stderr:\n{first_stderr}"
+            ))?;
+            if !output.status.success() {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(format!(
+                    "Image generation failed on both Vulkan and CPU.\nEngine: {}\nModel: {}\nVulkan exit: {}\nVulkan stdout:\n{}\nVulkan stderr:\n{}\nCPU exit: {}\nCPU stdout:\n{}\nCPU stderr:\n{}",
+                    executable.display(), model_path.display(), first_status,
+                    first_stdout.trim(), first_stderr.trim(), output.status,
+                    stdout.trim(), stderr.trim()
+                ));
+            }
+        }
+
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -657,9 +711,9 @@ pub async fn generate_image<R: Runtime>(
             let detail = combined.trim();
             let detail = detail.chars().rev().take(8_000).collect::<String>().chars().rev().collect::<String>();
             return Err(if detail.is_empty() {
-                format!("Image generation failed (exit status {}). Engine: {}. Model: {}. Check that the bundled stable-diffusion.cpp engine supports this checkpoint.", output.status, executable.display(), model_path.display())
+                format!("Image generation failed (exit status {}). Engine: {}. Model: {}. CPU fallback attempted: {}. Check the bundled stable-diffusion.cpp checkpoint compatibility and Windows crash diagnostics.", output.status, executable.display(), model_path.display(), attempted_cpu_fallback)
             } else {
-                format!("Image generation failed (exit status {}).\nEngine: {}\nModel: {}\nEngine output:\n{}", output.status, executable.display(), model_path.display(), detail)
+                format!("Image generation failed (exit status {}).\nEngine: {}\nModel: {}\nCPU fallback attempted: {}\nEngine output:\n{}", output.status, executable.display(), model_path.display(), attempted_cpu_fallback, detail)
             });
         }
         if !generated_path.is_file() {
