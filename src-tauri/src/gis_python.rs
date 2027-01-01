@@ -1,3 +1,4 @@
+// Keep the managed Python interpreter and Scripts directory available to pip.
 //! Python GIS execution bridge for the managed OSGeo4W Python environment.
 use crate::core::{app::commands::get_jan_data_folder_path, filesystem::grants::ReadGrants};
 use serde_json::{json, Value};
