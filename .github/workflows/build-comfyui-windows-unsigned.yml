@@ -5,6 +5,7 @@ name: Build Jan with native image generation - Windows MSI
 # Rebuild after enabling short PDFs and chat-accessible Python GIS execution
 # Rebuild after ZIP v9 enclosed_name API fix
 # Rebuild after adding TIFF/GeoTIFF attachment pass-through to Python GIS
+# Build latest raster routing and extension-detection fix
 
 on:
   push:
