@@ -59,9 +59,10 @@ handles = [os.add_dll_directory(os.path.join(root, 'bin'))]
 for candidate in (os.path.join(sys.prefix, 'DLLs'), os.path.join(sys.prefix, 'Library', 'bin')):
     if os.path.isdir(candidate):
         handles.append(os.add_dll_directory(candidate))
-import geopandas, shapely, rasterio, pyproj, numpy, pandas, scipy, networkx
+import pip, geopandas, shapely, rasterio, pyproj, numpy, pandas, scipy, networkx
 from osgeo import gdal, ogr
 print('Python', sys.version.split()[0])
+print('pip', pip.__version__)
 print('GeoPandas', geopandas.__version__)
 print('Shapely', shapely.__version__)
 print('Rasterio', rasterio.__version__)
