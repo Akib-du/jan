@@ -86,6 +86,19 @@ const formatAttachmentError = (err: unknown): string => {
 
 type ParsePreference = AttachmentProcessingOptions['parsePreference']
 
+/** GeoTIFF and other common raster formats are GIS inputs, not text documents.
+ * Keep the original local file available to the Python GIS tool instead of
+ * sending it through the RAG text indexer (which cannot parse raster pixels).
+ */
+export const isRasterGisAttachment = (attachment: Attachment): boolean => {
+  const name = attachment.name.toLowerCase()
+  const fileType = (attachment.fileType ?? '').toLowerCase().split(';', 1)[0].trim()
+  const mimeType = (attachment.mimeType ?? '').toLowerCase().split(';', 1)[0].trim()
+  return /\\.(?:tif|tiff|geotiff|vrt|img|jp2|asc|bil|grd)$/i.test(name) ||
+    ['tif', 'tiff', 'geotiff', 'vrt', 'img', 'jp2', 'asc', 'bil', 'grd'].includes(fileType) ||
+    ['image/tiff', 'image/geotiff', 'application/geotiff', 'application/x-geotiff'].includes(mimeType)
+}
+
 /**
  * Token budget an 'auto' document may use to be inlined: the model's context
  * window times the user's auto-inline ratio. Only local models have a window
@@ -298,6 +311,36 @@ export const processAttachmentsForSend = async (
       }
 
       notifyUpdate(doc.name, 'processing')
+
+      // Raster data must remain a local GIS input. RAG indexing is text-only
+      // and would reject GeoTIFFs as unsupported; expose the exact attachment
+      // path to the assistant so run_jan_python_gis can inspect/process it.
+      if (isRasterGisAttachment(doc)) {
+        if (!doc.path) {
+          throw new Error(`Couldn't access ${doc.name}: the raster attachment has no local file path.`)
+        }
+        const rasterNote = [
+          `GIS raster attachment: ${doc.name}`,
+          `Local input path: ${doc.path}`,
+          'This is a geospatial raster, not a text document. Do not send it to document indexing.',
+          'Use run_jan_python_gis with operation=execute and include this exact path in inputs. Inspect CRS, dimensions, bands, NoData, bounds and statistics with Rasterio/GDAL before analysis. Preserve the source and write outputs under generated-gis.'
+        ].join('\\n')
+        processedAttachments.push({
+          ...doc,
+          processing: false,
+          processed: true,
+          inlineContent: rasterNote,
+          injectionMode: 'inline',
+        })
+        notifyUpdate(doc.name, 'done', {
+          processing: false,
+          processed: true,
+          inlineContent: rasterNote,
+          injectionMode: 'inline',
+        })
+        bumpIngest()
+        continue
+      }
 
       const targetPreference = doc.parseMode ?? parsePreference
       // Project files use embeddings, never inline, unless the model cannot
