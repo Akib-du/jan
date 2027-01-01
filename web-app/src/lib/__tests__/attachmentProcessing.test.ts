@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   applyIngestionChoices,
+  isRasterGisAttachment,
   needsIngestionChoice,
   parseModeForModel,
   processAttachmentsForSend,
@@ -104,6 +105,65 @@ describe('processAttachmentsForSend', () => {
 
       expect(result.processedAttachments[0].id).toBe('existing-id')
       expect(hub.uploads().ingestImage).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('raster GIS attachments', () => {
+    it.each([
+      ['surface.tif', 'tif', 'application/octet-stream'],
+      ['surface.TIFF', 'tiff', 'image/tiff'],
+      ['surface.geotiff', 'geotiff', 'application/geotiff'],
+      ['surface.jp2', 'jp2', 'image/jp2'],
+    ])('recognizes %s as a raster input', (name, fileType, mimeType) => {
+      expect(isRasterGisAttachment(docAttachment({ name, fileType, mimeType }))).toBe(true)
+    })
+
+    it('does not classify ordinary documents as rasters', () => {
+      expect(isRasterGisAttachment(docAttachment())).toBe(false)
+      expect(isRasterGisAttachment(docAttachment({ name: 'table.csv', fileType: 'csv', mimeType: 'text/csv' }))).toBe(false)
+    })
+
+    it('passes GeoTIFF through without calling the text parser or RAG indexer', async () => {
+      const hub = createMockServiceHub()
+      const doc = docAttachment({
+        name: 'ndvi_2025.tif',
+        path: 'C:/GIS/ndvi_2025.tif',
+        fileType: 'tif',
+        mimeType: 'image/tiff',
+        parseMode: 'embeddings',
+      })
+      const updateFn = vi.fn()
+      const result = await processAttachmentsForSend({
+        attachments: [doc],
+        threadId,
+        serviceHub: hub as any,
+        parsePreference: 'auto',
+        updateAttachmentProcessing: updateFn,
+      })
+
+      expect(result.processedAttachments).toHaveLength(1)
+      expect(result.processedAttachments[0]).toMatchObject({
+        processed: true,
+        injectionMode: 'inline',
+        inlineContent: expect.stringContaining('C:/GIS/ndvi_2025.tif'),
+      })
+      expect(result.hasEmbeddedDocuments).toBe(false)
+      expect(hub.rag().parseDocument).not.toHaveBeenCalled()
+      expect(hub.uploads().ingestFileAttachment).not.toHaveBeenCalled()
+      expect(updateFn).toHaveBeenCalledWith(
+        'ndvi_2025.tif',
+        'done',
+        expect.objectContaining({ processed: true, injectionMode: 'inline' })
+      )
+    })
+
+    it('fails clearly if a raster attachment has no local path', async () => {
+      await expect(processAttachmentsForSend({
+        attachments: [docAttachment({ name: 'missing.tif', fileType: 'tif', path: undefined })],
+        threadId,
+        serviceHub: createMockServiceHub() as any,
+        parsePreference: 'auto',
+      })).rejects.toThrow(/raster attachment has no local file path/)
     })
   })
 
