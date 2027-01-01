@@ -94,7 +94,7 @@ export const isRasterGisAttachment = (attachment: Attachment): boolean => {
   const name = attachment.name.toLowerCase()
   const fileType = (attachment.fileType ?? '').toLowerCase().split(';', 1)[0].trim()
   const mimeType = (attachment.mimeType ?? '').toLowerCase().split(';', 1)[0].trim()
-  return /\\.(?:tif|tiff|geotiff|vrt|img|jp2|asc|bil|grd)$/i.test(name) ||
+  return /\.(?:tif|tiff|geotiff|vrt|img|jp2|asc|bil|grd)$/i.test(name) ||
     ['tif', 'tiff', 'geotiff', 'vrt', 'img', 'jp2', 'asc', 'bil', 'grd'].includes(fileType) ||
     ['image/tiff', 'image/geotiff', 'application/geotiff', 'application/x-geotiff'].includes(mimeType)
 }
