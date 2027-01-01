@@ -4,6 +4,7 @@ name: Build Jan with native image generation - Windows MSI
 # Rebuild after correcting migration-version test expectations
 # Rebuild after enabling short PDFs and chat-accessible Python GIS execution
 # Rebuild after ZIP v9 enclosed_name API fix
+# Rebuild after adding TIFF/GeoTIFF attachment pass-through to Python GIS
 
 on:
   push:
@@ -14,6 +15,8 @@ on:
       - '.github/workflows/build-comfyui-windows-unsigned.yml'
       - 'extensions/assistant-extension/**'
       - 'web-app/src/lib/custom-chat-transport.ts'
+      - 'web-app/src/lib/attachmentProcessing.ts'
+      - 'web-app/src/lib/__tests__/attachmentProcessing.test.ts'
       - 'web-app/src/lib/extensions/builtins.ts'
       - 'web-app/src/lib/extensions/host.ts'
       - 'web-app/src/routes/threads/$threadId.tsx'
