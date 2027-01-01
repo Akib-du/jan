@@ -6,12 +6,14 @@ name: Build Jan with native image generation - Windows MSI
 # Rebuild after ZIP v9 enclosed_name API fix
 # Rebuild after adding TIFF/GeoTIFF attachment pass-through to Python GIS
 # Build latest raster routing and extension-detection fix
+# Build Stable Diffusion Vulkan-to-CPU fallback and engine diagnostics
 
 on:
   push:
     branches:
       - feature/comfyui-image-generation
       - feature/python-gis-runtime
+      - fix/stable-diffusion-vulkan-fallback
     paths:
       - '.github/workflows/build-comfyui-windows-unsigned.yml'
       - 'extensions/assistant-extension/**'
