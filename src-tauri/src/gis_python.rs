@@ -49,7 +49,7 @@ fn safe_output_name(value: &str) -> Result<String, String> {
 #[tauri::command]
 pub fn gis_python_status<R: Runtime>(app_handle: AppHandle<R>) -> Value {
     let root = get_jan_data_folder_path(app_handle).join("gis-engine").join("osgeo4w");
-    let (python, _) = match python_runtime(&root) {
+    let (python, python_dir) = match python_runtime(&root) {
         Ok(runtime) => runtime,
         Err(error) => return json!({"available": false, "engine": "OSGeo4W Python", "message": error}),
     };
@@ -80,7 +80,7 @@ print('NetworkX', networkx.__version__)
         .env("GDAL_DATA", root.join("share").join("gdal"))
         .env("PROJ_DATA", root.join("share").join("proj"))
         .env("PROJ_LIB", root.join("share").join("proj"))
-        .env("PATH", format!("{};{};{}", root.join("bin").display(), Path::new(&windows).join("System32").display(), windows))
+        .env("PATH", format!("{};{};{};{};{}", python_dir.join("Scripts").display(), python_dir.display(), root.join("bin").display(), Path::new(&windows).join("System32").display(), windows))
         .output();
     match output {
         Ok(result) if result.status.success() => {
@@ -102,7 +102,7 @@ pub async fn run_gis_python<R: Runtime>(
     if code.trim().is_empty() || code.len() > 262_144 { return Err("Python code must contain 1–262144 bytes.".into()); }
     if inputs.len() > 20 || outputs.len() > 30 { return Err("Python GIS accepts at most 20 inputs and 30 outputs.".into()); }
     let root = get_jan_data_folder_path(app_handle.clone()).join("gis-engine").join("osgeo4w");
-    let (python, _) = python_runtime(&root)?;
+    let (python, python_dir) = python_runtime(&root)?;
     let mut resolved_inputs = Vec::new();
     for input in &inputs { resolved_inputs.push(validate_input(&app_handle, input)?.to_string_lossy().to_string()); }
     let mut output_names = Vec::new();
@@ -128,7 +128,7 @@ pub async fn run_gis_python<R: Runtime>(
         .env("GDAL_DATA", root.join("share").join("gdal"))
         .env("PROJ_DATA", root.join("share").join("proj"))
         .env("PROJ_LIB", root.join("share").join("proj"))
-        .env("PATH", format!("{};{};{}", root.join("bin").display(), std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()) + "\\System32", std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())))
+        .env("PATH", format!("{};{};{};{};{}", python_dir.join("Scripts").display(), python_dir.display(), root.join("bin").display(), std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into()) + "\\System32", std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into())))
         .stdout(Stdio::from(stdout_file)).stderr(Stdio::from(stderr_file));
     let mut child = command.spawn().map_err(|e| format!("Could not start OSGeo4W Python: {e}"))?;
     let started = Instant::now();
